@@ -51,6 +51,16 @@ module.exports = {
   SYSTEM_SENDERS: (env.SYSTEM_SENDERS || 'Synchroline,MailAdmin,Charidy Support')
     .toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
 
+  // העברה אוטומטית (src/autoforward.js): מיילים שאינם פניות – לא נכנסים לדשבורד, נשלחים לכתובת הזו.
+  // ברירת מחדל: הקבלות החודשיות של Render → israel@. AUTO_FORWARD_TO ריק (או "0") = כבוי.
+  AUTO_FORWARD_TO: ['', '0'].includes(env.AUTO_FORWARD_TO ?? 'x') ? '' : (env.AUTO_FORWARD_TO || 'israel@kerenolamhatorah.org').toLowerCase().trim(),
+  // שולחים: דומיין (כולל תת-דומיינים) או כתובת מלאה
+  AUTO_FORWARD_FROM: (env.AUTO_FORWARD_FROM || 'render.com').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+  // או שם שולח (מילה שלמה) – לקבלות שנשלחות דרך Stripe בשם "Render"
+  AUTO_FORWARD_NAMES: (env.AUTO_FORWARD_NAMES ?? 'Render').split(',').map(s => s.trim()).filter(Boolean),
+  // ובנוסף – הנושא מכיל אחת המילים
+  AUTO_FORWARD_SUBJECTS: (env.AUTO_FORWARD_SUBJECTS || 'receipt,invoice,קבלה,חשבונית').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+
   // ייבוא הודעות קיימות מאאוטלוק: רק מיילים מהכתובות האלה עם נושא "ייבוא: ..." מיובאים
   IMPORT_SENDERS: (env.IMPORT_SENDERS || 'help@koh.org.il').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
   IMPORT_REQUIRE_AUTH: env.IMPORT_REQUIRE_AUTH !== '0',   // בדיקת DKIM/DMARC שהמייל באמת הגיע מהכתובת

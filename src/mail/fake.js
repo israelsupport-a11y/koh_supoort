@@ -48,6 +48,7 @@ class FakeProvider extends EventEmitter {
     const rec = await parseRaw(raw, { uid, labels });
     if (!rec.system && importer.isImportRequest(rec)) { rec.system = 'import-request'; setImmediate(() => importer.processImports(this, { checkAuth: false }).catch(e => console.error('[import]', e))); }
     rec.threadId = this.threadFor(rec);
+    setImmediate(() => require('../autoforward').processAutoForwards(this, { checkAuth: false }).catch(e => console.error('[auto-fwd]', e)));
     this.messages.set(uid, rec);
     this.raws.set(uid, raw);
     this.status.lastSync = new Date().toISOString();

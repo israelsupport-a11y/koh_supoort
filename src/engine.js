@@ -7,6 +7,7 @@ const attcache = require('./attcache');
 const { splitHistory, bodyKey } = require('./mail/history');
 const signature = require('./mail/signature');
 const bounceInfo = require('./mail/bounce');
+const autoforward = require('./autoforward');
 
 const L = {
   done: 'KOH/done', esc: 'KOH/escalated', ignore: 'KOH/ignore', keep: 'KOH/keep', reopen: 'KOH/reopened', followup: 'KOH/followup', track: 'KOH/track', notEnglish: 'KOH/not-english',
@@ -116,7 +117,8 @@ class Engine {
   // זה חשוב במיוחד להודעות מיובאות – Gmail לא תמיד משייך אותן לשרשור הקיים.
   threads() {
     if (this.cache) return this.cache;
-    const all = [...this.p.messages.values()].filter(m => !m.system && !m.labels.has('\\Draft'));
+    // הודעות שמועברות אוטומטית (קבלות Render וכו' – ראו autoforward.js) לא נכנסות לדשבורד
+    const all = [...this.p.messages.values()].filter(m => !m.system && !m.labels.has('\\Draft') && !autoforward.hidden(m));
     // מיילים חוזרים (אי-מסירה) לא משתתפים באיחוד השרשורים – הם משויכים למייל המקורי שחזר.
     // (בעבר כולם התאחדו לשרשור אחד ארוך לפי "אותו שולח + אותו נושא", או נכנסו לפניה כאילו הלקוח ענה.)
     const msgs = all.filter(m => !m.bounce);

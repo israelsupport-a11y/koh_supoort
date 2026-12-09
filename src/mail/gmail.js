@@ -6,6 +6,7 @@ const nodemailer = require('nodemailer');
 const config = require('../config');
 const { parseRaw } = require('./parse');
 const importer = require('../importer');
+const autoforward = require('../autoforward');
 
 const MailComposer = require('nodemailer/lib/mail-composer');
 
@@ -210,6 +211,8 @@ class GmailProvider extends EventEmitter {
     if (changed) this.emit('change');
     // בקשות ייבוא מאאוטלוק – רצות אחרי שהסנכרון הסתיים
     if (fresh.length) setImmediate(() => importer.processImports(this).catch(e => this.fail(e)));
+    // העברה אוטומטית (קבלות Render → israel@) – גם הודעות שנכשלו קודם מנוסות שוב
+    setImmediate(() => autoforward.processAutoForwards(this).catch(e => console.error('[auto-fwd]', e.message)));
   }
 
   // שמירת הודעה קיימת (ייבוא) ישירות לתיבה, עם התאריך המקורי
