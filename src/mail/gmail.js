@@ -29,9 +29,14 @@ class GmailProvider extends EventEmitter {
     this.maxUid = 0;
     this.syncing = null;
     this.sentBox = null;
+    this.labelOps = new Map();   // uid -> עדכוני תוויות שנשלחו לג'ימייל ועוד לא אושרו (כדי שסנכרון באמצע לא ידרוס אותם)
+    this.syncAgain = false;
     this.smtp = nodemailer.createTransport({
       host: 'smtp.gmail.com', port: 465, secure: true,
       auth: { user: SENDER, pass: SENDER_PASS },
+      // חיבור קבוע (pool): מיילים שנשלחים בזה אחר זה לא פותחים כל פעם חיבור והזדהות מחדש.
+      // חיבור שעומד בלי שימוש נסגר אחרי socketTimeout, והשליחה הבאה פותחת חדש אוטומטית.
+      pool: true, maxConnections: 2, maxMessages: 100,
       // זמני המתנה קצרים – כדי שתקלה תדווח תוך שניות ולא תשאיר את המשתמש מחכה דקות
       connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 90000,
     });
@@ -119,9 +124,14 @@ class GmailProvider extends EventEmitter {
   }
 
   // סנכרון: הודעות חדשות + רענון תוויות לכל ההודעות (שינויים שנעשו ישירות בג׳ימייל)
+  // בקשת סנכרון בזמן שסנכרון אחר רץ (למשל מייל שנשלח הרגע) – לא נזרקת: רצה פעם נוספת מיד אחריו.
+  // אחרת המייל החדש חיכה לסנכרון הבא (עד דקה).
   sync(full = false) {
-    if (this.syncing) return this.syncing;
-    this.syncing = this._sync(full).finally(() => { this.syncing = null; });
+    if (this.syncing) { this.syncAgain = true; return this.syncing; }
+    this.syncing = this._sync(full).finally(() => {
+      this.syncing = null;
+      if (this.syncAgain) { this.syncAgain = false; this.sync().catch(e => this.fail(e)); }
+    });
     return this.syncing;
   }
 
@@ -129,6 +139,7 @@ class GmailProvider extends EventEmitter {
     const c = this.client;
     if (!c || !this.status.connected) return;
     let changed = false;
+    const t0 = Date.now();
 
     if (!c.mailbox || !c.mailbox.exists) {
       if (this.messages.size) { this.messages.clear(); changed = true; }
@@ -177,12 +188,15 @@ class GmailProvider extends EventEmitter {
     for (const m of metas) this.maxUid = Math.max(this.maxUid, m.uid);
 
     // 2. רענון תוויות + זיהוי הודעות שנמחקו/הועברו לספאם
+    const t1 = Date.now();
     const seen = new Set();
     for await (const m of c.fetch('1:*', { uid: true, labels: true, threadId: true }, { uid: true })) {
       seen.add(m.uid);
       const rec = this.messages.get(m.uid);
       if (!rec) continue;
       const labels = new Set(m.labels || []);
+      // עדכון תוויות שעוד מחכה בתור לג'ימייל – גובר על מה שג'ימייל מחזיר כרגע
+      for (const o of this.labelOps.get(m.uid) || []) { o.add.forEach(l => labels.add(l)); o.remove.forEach(l => labels.delete(l)); }
       if (!sameSet(labels, rec.labels)) { rec.labels = labels; changed = true; }
       if (m.threadId && String(m.threadId) !== rec.threadId) { rec.threadId = String(m.threadId); changed = true; }
     }
@@ -191,6 +205,8 @@ class GmailProvider extends EventEmitter {
     }
 
     this.status.lastSync = new Date().toISOString();
+    const ms = Date.now() - t0;
+    if (ms > 1000) console.log(`[timing] sync ${ms}ms (תוויות כל התיבה ${Date.now() - t1}ms, ${seen.size} הודעות, חדשות ${fresh.length})`);
     if (changed) this.emit('change');
     // בקשות ייבוא מאאוטלוק – רצות אחרי שהסנכרון הסתיים
     if (fresh.length) setImmediate(() => importer.processImports(this).catch(e => this.fail(e)));
@@ -201,24 +217,79 @@ class GmailProvider extends EventEmitter {
     await this.client.append(box, raw, ['\\Seen'], date);
   }
 
+  // עדכון תוויות. המצב בדשבורד מתעדכן מיד – עוד לפני שג'ימייל מאשר – כדי שהפעולה לא תחכה בתור
+  // (פקודות לג'ימייל רצות אחת-אחת, ולפעמים מחכות לסנכרון של כל התיבה). אם ג'ימייל דוחה – השינוי מבוטל.
   async modifyLabels(uids, add = [], remove = []) {
     if (!uids.length) return;
-    const range = uids.join(',');
-    // תוויות חדשות (למשל של חבר צוות שנוסף במסך ניהול הצוות) – יוצרים לפני השימוש
-    for (const l of add) {
-      if (l.startsWith('KOH/') && this.knownBoxes && !this.knownBoxes.has(l)) {
-        await this.client.mailboxCreate(l).catch(() => {});
-        this.knownBoxes.add(l);
-      }
-    }
-    if (add.length) await this.client.messageFlagsAdd(range, add, { uid: true, useLabels: true });
-    if (remove.length) await this.client.messageFlagsRemove(range, remove, { uid: true, useLabels: true });
+    const op = { add, remove };
+    const undo = new Map();   // uid -> מה להחזיר אם נכשל
     for (const uid of uids) {
       const r = this.messages.get(uid);
       if (!r) continue;
+      undo.set(uid, { del: add.filter(l => !r.labels.has(l)), put: remove.filter(l => r.labels.has(l)) });
       add.forEach(l => r.labels.add(l));
       remove.forEach(l => r.labels.delete(l));
+      const list = this.labelOps.get(uid) || [];
+      list.push(op);
+      this.labelOps.set(uid, list);
     }
+    const t0 = Date.now();
+    try {
+      if (!this.client || !this.status.connected) throw new Error('אין כרגע חיבור לג׳ימייל');
+      const range = uids.join(',');
+      // תוויות חדשות (למשל של חבר צוות שנוסף במסך ניהול הצוות) – יוצרים לפני השימוש
+      for (const l of add) {
+        if (l.startsWith('KOH/') && this.knownBoxes && !this.knownBoxes.has(l)) {
+          await this.client.mailboxCreate(l).catch(() => {});
+          this.knownBoxes.add(l);
+        }
+      }
+      if (add.length) await this.client.messageFlagsAdd(range, add, { uid: true, useLabels: true });
+      if (remove.length) await this.client.messageFlagsRemove(range, remove, { uid: true, useLabels: true });
+    } catch (e) {
+      for (const [uid, u] of undo) {
+        const r = this.messages.get(uid);
+        if (!r) continue;
+        u.del.forEach(l => r.labels.delete(l));
+        u.put.forEach(l => r.labels.add(l));
+      }
+      this.emit('change');
+      throw e;
+    } finally {
+      for (const uid of undo.keys()) {
+        const list = (this.labelOps.get(uid) || []).filter(o => o !== op);
+        if (list.length) this.labelOps.set(uid, list); else this.labelOps.delete(uid);
+      }
+      const ms = Date.now() - t0;
+      if (ms > 1500) console.log(`[timing] labels ${ms}ms (${uids.length} הודעות; כנראה חיכה בתור לסנכרון)`);
+    }
+  }
+
+  // מחיקת הודעות: מעבר לאשפה של ג'ימייל (משם ג'ימייל מוחק לבד אחרי 30 יום, ואפשר לשחזר עד אז).
+  // הדשבורד מוריד את ההודעה מיד – לפני שג'ימייל מאשר – ואם ג'ימייל דוחה, ההודעה חוזרת.
+  // ההסרה המקומית קורית לפני ה-await הראשון, כך שמי שקורא לפונקציה רואה אותה מיד.
+  trashMessages(uids) {
+    const removed = [];
+    for (const uid of uids) {
+      const r = this.messages.get(uid);
+      if (r) { removed.push([uid, r]); this.messages.delete(uid); }
+    }
+    if (!removed.length) return Promise.resolve();
+    this.emit('change');
+    const t0 = Date.now();
+    return (async () => {
+      if (!this.client || !this.status.connected) throw new Error('אין כרגע חיבור לג׳ימייל');
+      const range = removed.map(([uid]) => uid).join(',');
+      if (this.trash) await this.client.messageMove(range, this.trash, { uid: true });
+      else await this.client.messageFlagsAdd(range, ['\\Trash'], { uid: true, useLabels: true });
+    })().catch(e => {
+      for (const [uid, r] of removed) if (!this.messages.has(uid)) this.messages.set(uid, r);
+      this.emit('change');
+      throw e;
+    }).finally(() => {
+      const ms = Date.now() - t0;
+      if (ms > 1500) console.log(`[timing] trash ${ms}ms (${removed.length} הודעות; כנראה חיכה בתור לסנכרון)`);
+    });
   }
 
   async send(mail) {
@@ -267,6 +338,10 @@ class GmailProvider extends EventEmitter {
   // null = אין עדיין מצב שמור. אם יש מצב אבל הוא פגום – זורקים שגיאה (כדי לא לדרוס אותו במצב ריק)
   loadState() {
     const recs = [...this.messages.values()].filter(r => r.system === 'state').sort((a, b) => b.uid - a.uid);
+    // רשת ביטחון: אם אין הודעת מצב עם התווית, אבל יש הודעה שטוענת שהיא מצב – לא מתחילים מאפס
+    // (אחרת המשתמשים, ההערות והיומן היו נוצרים מחדש ונדרסים). המערכת תעבוד במצב "פגום" עד בדיקה.
+    if (!recs.length && [...this.messages.values()].some(r => r.claimsState && r.from.address === config.GMAIL_USER))
+      throw new Error('נמצאה הודעת מצב בלי התווית KOH-System – לא נטענה. לבדוק בג׳ימייל שהתווית קיימת על ההודעה "KOH dashboard state"');
     if (!recs.length) return null;
     for (const r of recs) { try { return JSON.parse(r.fullText); } catch {} }
     throw new Error('הודעת המצב בתיבה (KOH-System) פגומה');

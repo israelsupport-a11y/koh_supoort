@@ -119,9 +119,20 @@ app.post('/api/inquiries/:id/assign', h(req => engine.assign(req.params.id, req.
 app.post('/api/inquiries/:id/notes', h(req => engine.addNote(req.params.id, req.user, req.body.text)));
 app.post('/api/inquiries/:id/push', h(req => engine.pushToMember(req.params.id, req.user, String((req.body && req.body.to) || ''), String((req.body && req.body.text) || ''))));
 app.post('/api/inquiries/:id/push/seen', h(req => engine.ackPush(req.params.id, req.user)));
+app.delete('/api/inquiries/:id', h(req => engine.deleteThread(req.params.id, req.user)));
+app.delete('/api/inquiries/:id/messages/:uid', h(req => engine.deleteMessage(req.params.id, req.params.uid, req.user)));
 app.delete('/api/inquiries/:id/notes/:noteId', h(req => engine.deleteNote(req.params.id, req.params.noteId, req.user)));
 
 // ---------- סטטיסטיקה וניהול צוות (מנהל) ----------
+// תיקון חד-פעמי של בעלות שגויה (ראו engine.ownerFixCandidates). GET = תצוגה בלבד, POST = ביצוע
+app.get('/api/admin/owner-fix', managerOnly, h(req => {
+  if (req.query.debug) { const r = engine.ownerFixCandidates(true); return { count: r.items.length, items: r.items, skippedCount: r.skipped.length, skipped: r.skipped }; }
+  const items = engine.ownerFixCandidates(); return { count: items.length, items };
+}));
+// ביצוע מהדפדפן (בלי כלים): /api/admin/owner-fix/apply?confirm=yes
+app.get('/api/admin/owner-fix/apply', managerOnly, h(req => { if (req.query.confirm !== 'yes') return { error: 'כדי לבצע יש להוסיף ?confirm=yes' }; return engine.applyOwnerFix(req.user); }));
+app.get('/api/admin/thread-debug', managerOnly, h(req => engine.threadDebug(req.query.id)));
+app.post('/api/admin/owner-fix', managerOnly, h(req => engine.applyOwnerFix(req.user)));
 app.get('/api/stats', managerOnly, h(req => engine.stats(req.query, req.user)));
 
 const needSave = () => {
@@ -192,7 +203,7 @@ app.post('/api/inquiries/:id/reply', uploadFiles, h(req => {
   const files = (req.files || []).map(f => ({
     name: Buffer.from(f.originalname, 'latin1').toString('utf8'), type: f.mimetype, size: f.size, buffer: f.buffer,
   }));
-  return engine.reply(req.params.id, req.user, body, files, req.body.to, req.body.track === '1');
+  return engine.reply(req.params.id, req.user, body, files, req.body.to, req.body.track === '1', req.body.quote === '1' ? true : req.body.quote === '0' ? false : null);
 }));
 
 // מייל חדש לתורם (יזום מהדשבורד)

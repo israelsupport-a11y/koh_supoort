@@ -2,33 +2,36 @@
    ניהול פניות – ערכת עיצוב כהה, חמה וחיה
    ============================================================ */
 :root {
+  /* "לוחות ודיו" – אבן כהה, טקסט קלף, הדגשה אחת בפליז. צבע מופיע רק כשיש לו משמעות. */
   color-scheme: dark;
-  --bg: #100d1c;
-  --bg-2: #161229;
-  --card: #1c1833;
-  --card-2: #241f40;
-  --ink: #fbf8ff;
-  --ink-2: #d4cdef;
-  --muted: #968fbd;
-  --line: #322b55;
-  --soft: #2a2449;
-  --hover: #2f2852;
+  --bg: #131419;
+  --bg-2: #17191f;
+  --card: #1b1d24;
+  --card-2: #21242c;
+  --ink: #efece4;
+  --ink-2: #c9c5bb;
+  --muted: #8e8b84;
+  --line: #2b2e37;
+  --soft: #262931;
+  --hover: #23262e;
 
-  --blue: #5b8cff;   --blue-bg: color-mix(in srgb, var(--blue) 18%, transparent);
-  --amber: #ffb020;  --amber-bg: color-mix(in srgb, var(--amber) 18%, transparent);
-  --green: #2fe39a;  --green-bg: color-mix(in srgb, var(--green) 16%, transparent);
-  --violet: #b18cff; --violet-bg: color-mix(in srgb, var(--violet) 18%, transparent);
-  --pink: #ff5ca8;   --pink-bg: color-mix(in srgb, var(--pink) 18%, transparent);
-  --red: #ff5d6c;
-  --coral: #ff7a45;
-  --teal: #2dd4bf;
-  --gray-bg: #2a2449;
+  --gold: #c9a65e;  --gold-ink: #1c160a;  --gold-bg: color-mix(in srgb, var(--gold) 13%, transparent);
+  --blue: #86a3c8;   --blue-bg: color-mix(in srgb, var(--blue) 13%, transparent);
+  --amber: #d2a65a;  --amber-bg: color-mix(in srgb, var(--amber) 13%, transparent);
+  --green: #8db89a;  --green-bg: color-mix(in srgb, var(--green) 12%, transparent);
+  --violet: #a99dd8; --violet-bg: color-mix(in srgb, var(--violet) 13%, transparent);
+  --pink: #c995ad;   --pink-bg: color-mix(in srgb, var(--pink) 13%, transparent);
+  --red: #d9827a;
+  --coral: var(--gold);
+  --teal: #86b5ae;
+  --gray-bg: #262931;
 
-  --warm: linear-gradient(135deg, #ffb020 0%, #ff7a45 45%, #ff4f8b 100%);
-  --warm-glow: 0 6px 22px rgba(255, 110, 70, .35);
-  --r: 18px;
-  --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.35);
-  font-family: 'Rubik', 'Segoe UI', Arial, sans-serif;
+  --warm: var(--gold);
+  --warm-glow: none;
+  --r: 12px;
+  --shadow: none;
+  --serif: 'Frank Ruhl Libre', 'David', serif;
+  font-family: 'Heebo', 'Segoe UI', Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -284,6 +287,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .c-to-note { background: rgba(255,176,32,.1); color: #ffd98a; border: 1px solid rgba(255,176,32,.35); border-radius: 12px; padding: 6px 12px; margin-bottom: 8px; font-size: 12.5px; }
 .b-to { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 .c-warn { background: rgba(255,176,32,.1); color: #ffd98a; border: 1px solid rgba(255,176,32,.35); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+.c-quote { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px; color: var(--muted, #9aa4b2); margin-bottom: 8px; padding: 0 4px; }
+.c-quote.none { color: #ffd98a; }
+.c-quote .q-safe { color: #7fd6a8; }
+.c-quote .q-safe::before { content: '✓ '; }
+.c-quote .q-off { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; margin-inline-start: auto; }
+.c-quote .q-prev { flex-basis: 100%; }
+.c-quote .q-prev summary { cursor: pointer; width: max-content; }
+.c-quote .q-body { white-space: pre-wrap; max-height: 220px; overflow: auto; margin-top: 6px; padding: 8px 12px; border-inline-start: 2px solid rgba(255,255,255,.2); background: rgba(255,255,255,.03); border-radius: 8px; }
 .c-box.busy textarea { color: var(--muted); }
 .c-box.drag { border-color: var(--coral); border-style: dashed; }
 .c-box .drop-hint { display: none; position: absolute; inset: 0; background: rgba(255,122,69,.14); color: #ffb899;
@@ -942,3 +953,571 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,.03); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
 .bounce-quiet .i { width: 14px; height: 14px; flex: none; color: #ff8a96; }
 .bounce-quiet .ba-to { color: var(--muted); }
+
+/* ============================================================
+   "לוחות ודיו" – שכבת העיצוב של קרן עולם התורה (2026-11-18)
+   בסיס מונוכרומטי שקט; פליז רק לפעולה ראשית, לבחירה פעילה ולסימון "לא נקרא".
+   צבעי סטטוס/קטגוריה מופיעים כנקודה או כטקסט – לא כמשטחים.
+   ============================================================ */
+
+/* ---- בסיס ---- */
+body { background: var(--bg); font-size: 15.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+::selection { background: color-mix(in srgb, var(--gold) 40%, transparent); color: var(--ink); }
+* { scrollbar-color: #33363f transparent; }
+::-webkit-scrollbar-thumb { background: #33363f; }
+::-webkit-scrollbar-thumb:hover { background-color: #444853; }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid color-mix(in srgb, var(--gold) 75%, transparent); outline-offset: 2px; }
+.search-wrap input:focus-visible, .c-box textarea:focus-visible, .cm-row input:focus-visible, .nb-row textarea:focus-visible { outline: none; }
+
+/* כותרות ומספרים – אות עברית קלאסית, כמו האותיות החקוקות בלוגו */
+.brand-title, .login h1, .mg-head h2, .d-name, .dlg h3, .cm-head h3, .kpi-n { font-family: var(--serif); letter-spacing: 0; }
+.brand-title { font-weight: 700; font-size: 21px; }
+.mg-head h2 { font-weight: 700; font-size: 30px; }
+.d-name { font-weight: 700; font-size: 23px; }
+.kpi-n { font-weight: 500; font-size: 40px; }
+.dlg h3, .cm-head h3 { font-weight: 700; font-size: 22px; }
+
+/* ---- אווטארים: ניטרליים; צבע הצוות רק כטבעת דקה ---- */
+.avatar { background: var(--card-2); color: var(--ink-2); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.avatar.lg { box-shadow: inset 0 0 0 1px var(--line); }
+.avatar.team { background: color-mix(in srgb, var(--c) 22%, var(--card)); color: var(--ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
+
+/* ---- כפתורים ---- */
+.btn { border-radius: 9px; font-weight: 600; background: var(--soft); color: var(--ink-2); transition: background .15s, color .15s, box-shadow .15s; }
+.btn:hover { filter: none; background: #2e313a; color: var(--ink); }
+.btn:active { transform: none; }
+.btn.primary { background: var(--gold); color: var(--gold-ink); box-shadow: none; text-shadow: none; font-weight: 700; }
+.btn.primary:hover { background: #d6b46c; color: var(--gold-ink); box-shadow: none; }
+/* כפתורי פעולה משניים – קו דק וטקסט ניטרלי; הגוון נשאר רק באייקון */
+.btn.green, .btn.teal, .btn.violet, .btn.amber { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+.btn.green:hover, .btn.teal:hover, .btn.violet:hover, .btn.amber:hover { background: var(--hover); color: var(--ink); box-shadow: inset 0 0 0 1px #3a3e48; }
+.btn.green .i { color: var(--green); } .btn.teal .i { color: var(--teal); }
+.btn.red { background: var(--red); color: #1f0d0b; box-shadow: none; }
+.btn.ghost:hover { background: var(--soft); }
+.done-split { border-radius: 9px; }
+.done-split .btn:first-child { border-start-start-radius: 9px; border-end-start-radius: 9px; }
+.done-split .btn:last-child { border-start-end-radius: 9px; border-end-end-radius: 9px; }
+.done-split .btn + .btn { margin-inline-start: -1px; }
+
+/* ---- מסך כניסה ---- */
+.login-card { background: var(--card); backdrop-filter: none; border-radius: 16px; box-shadow: 0 30px 60px rgba(0,0,0,.35); padding: 44px 36px 36px; }
+.login-logo { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; margin: 0 auto 26px; }
+.login-logo::before { content: none; }
+.login-logo img { width: 132px; height: auto; display: block; margin: 0 auto; }
+.login h1 { font-size: 30px; font-weight: 700; }
+.login-sub { display: none; }           /* שם הקרן כבר כתוב בלוגו */
+.login-q { margin: 22px 0 12px; font-weight: 500; color: var(--muted); font-size: 14.5px; }
+.login-user { border-radius: 10px; border: 1px solid var(--line); background: transparent; font-weight: 600; transition: border-color .15s, background .15s; }
+.login-user:hover { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: var(--hover); transform: none; box-shadow: none; }
+#login-pass { border-radius: 10px; border: 1px solid var(--line); }
+#login-pass:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-bg); }
+
+/* ---- שורה עליונה: הלוגו הלבן, קו מפריד, שם המערכת ---- */
+.topbar { background: var(--bg); backdrop-filter: none; border-bottom: 1px solid var(--line); padding: 12px 24px; }
+.topbar::after { content: none; }
+.brand { gap: 14px; }
+.logo { display: flex; align-items: center; width: auto; height: auto; flex: none; border: 0; border-radius: 0; background: none; box-shadow: none; padding-inline-end: 14px; border-inline-end: 1px solid var(--line); }
+.logo img { width: 56px; height: auto; display: block; filter: none; }
+.compose-btn { white-space: nowrap; }
+.brand-sub { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.sync { background: transparent; border-color: var(--line); color: var(--muted); }
+.dot { background: var(--green); box-shadow: none; }
+.dot.bad { background: var(--red); box-shadow: none; }
+.dot.wait { background: var(--amber); box-shadow: none; }
+.me-role { color: var(--muted); font-weight: 600; }
+.compose-btn { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); border-radius: 9px; }
+.compose-btn .i { color: var(--gold); }
+.compose-btn:hover { background: var(--hover); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, var(--line)); }
+
+/* ניווט ראשי (מנהל) – לשוניות טקסט עם קו פליז מתחת לפעילה */
+.main-nav { background: none; border: 0; padding: 0; gap: 4px; margin-inline-start: 18px; }
+.nav-b { border: 0; border-radius: 0; padding: 9px 12px; color: var(--muted); background: none; box-shadow: inset 0 -2px 0 transparent; }
+.nav-b:hover { background: none; color: var(--ink); }
+.nav-b.on { background: none; color: var(--ink); border: 0; box-shadow: inset 0 -2px 0 var(--gold); }
+.nav-n { background: var(--soft); color: var(--ink-2); }
+
+/* מוני סטטוס בשורה העליונה – מונוכרום */
+.stat { background: transparent; border: 1px solid var(--line); }
+.stat:hover { background: var(--hover); }
+.stat.on { border-color: color-mix(in srgb, var(--gold) 60%, var(--line)); }
+.stat-ic { background: none; color: var(--c); width: 18px; }
+.stat .num { color: var(--ink); font-weight: 700; }
+
+/* באנרים והתראות – שטוחים, פס צבע דק בצד במקום גרדיאנט ודופק */
+.banner { border-radius: 10px; background: color-mix(in srgb, var(--red) 9%, var(--card)); color: #f0c7c2; border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
+.banner.ok { background: color-mix(in srgb, var(--green) 9%, var(--card)); color: #cfe6d6; border-color: color-mix(in srgb, var(--green) 30%, transparent); }
+.banner.info { background: color-mix(in srgb, var(--amber) 9%, var(--card)); color: #ead7b1; border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
+.nt { border-radius: 10px; background: var(--card); border: 1px solid var(--line); border-inline-start: 3px solid var(--c); box-shadow: none; animation: none; }
+.nt:hover { transform: none; box-shadow: none; background: var(--hover); }
+.nt b { color: var(--ink); }
+.nt-ic { animation: none; background: none; color: var(--c); width: 24px; }
+.nt-go { color: var(--muted); }
+.nt.push { background: var(--card); }
+
+/* ---- פריסה: משטחים שטוחים בלי צל ---- */
+.layout { gap: 0; padding: 0; }
+@media (min-width: 1201px) { .layout { grid-template-columns: 248px minmax(340px, 430px) 1fr; } }
+.side-pane, .list-pane, .detail-pane { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.side-pane { border-inline-end: 1px solid var(--line); padding: 18px 14px; }
+.list-pane { border-inline-end: 1px solid var(--line); background: var(--bg-2); }
+.detail-pane { background: var(--bg); }
+
+/* סרגל צד */
+.side-h { letter-spacing: 0; font-weight: 600; font-size: 12.5px; color: var(--muted); }
+.tab { border-radius: 8px; padding: 9px 12px; font-size: 15px; color: var(--ink-2); }
+.tab:hover { background: var(--hover); }
+.tab .cnt { background: none; color: var(--muted); font-weight: 600; padding: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.tab.active { background: var(--card-2); color: var(--ink); box-shadow: inset -2px 0 0 var(--gold); font-weight: 700; }
+.tab.active .cnt { background: none; color: var(--gold); }
+.tab .hot { background: var(--gold); color: var(--gold-ink); box-shadow: none; }
+.tab.active .hot { background: var(--gold); color: var(--gold-ink); }
+.tab.warn-tab .cnt { background: none; color: var(--red); }
+.chip { border-radius: 8px; padding: 8px 12px; font-size: 14.5px; }
+.chip::before { width: 7px; height: 7px; box-shadow: none; }
+.chip .n { background: none; color: var(--muted); font-weight: 600; padding: 0; min-width: 0; }
+.chip.active { background: var(--card-2); color: var(--ink); box-shadow: inset -2px 0 0 var(--gold); }
+.chip.active .n { background: none; color: var(--gold); }
+.cats-side-btn, .cats-btn { background: transparent; border-radius: 8px; }
+.cats-side-btn:hover, .cats-side-btn.open, .cats-btn:hover, .d-cats.open .cats-btn { border-color: #3a3e48; }
+.csb-cur { background: none; color: var(--ink-2); padding: 0; }
+
+/* חיפוש */
+.filters { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); }
+.search-wrap { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
+.search-wrap:focus-within { border-color: color-mix(in srgb, var(--gold) 70%, var(--line)); box-shadow: 0 0 0 3px var(--gold-bg); }
+
+/* ---- רשימת פניות: שורות, לא כרטיסים ---- */
+.inq-list { padding: 0; gap: 0; }
+.inq { border-radius: 0; border: 0; background: transparent; padding: 15px 18px; gap: 13px; border-bottom: 1px solid var(--line); transition: background .12s; }
+.inq:hover { background: var(--hover); }
+.inq.sel { background: var(--card-2); border-color: var(--line); box-shadow: inset -3px 0 0 var(--gold); }
+.inq::after { inset-inline-start: 8px; top: 50%; bottom: auto; height: 6px; width: 6px; border-radius: 50%; transform: translateY(-50%); background: var(--s); box-shadow: none; opacity: .0; }
+.inq-from { font-weight: 600; font-size: 15.5px; }
+.inq-subj { font-weight: 500; color: var(--ink-2); font-size: 14.5px; }
+.inq-snip { font-size: 13.5px; color: var(--muted); }
+.inq-time { font-variant-numeric: tabular-nums; }
+.inq-meta { gap: 6px 10px; margin-top: 8px; }
+.unread-dot { width: 7px; height: 7px; background: var(--gold); box-shadow: none; vertical-align: 2px; }
+.inq .avatar { width: 38px; height: 38px; font-size: 14px; }
+
+/* תגיות סטטוס – טקסט בגוון, רקע עדין מאוד */
+.pill { font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 6px; box-shadow: none; }
+.pill.new { color: var(--blue); background: var(--blue-bg); }
+.pill.in_progress { color: var(--amber); background: var(--amber-bg); }
+.pill.handled, .pill.worked { color: var(--green); background: var(--green-bg); box-shadow: none; }
+.pill.escalated, .pill.assigned { color: var(--violet); background: var(--violet-bg); }
+.pill.returned { color: var(--pink); background: var(--pink-bg); }
+.pill.overdue, .pill.bounced { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); box-shadow: none; }
+.pill.tracking, .pill.from-track { color: var(--teal); background: color-mix(in srgb, var(--teal) 12%, transparent); box-shadow: none; }
+.pill.track-age { color: var(--teal); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 35%, transparent); }
+.pill.outbound { color: var(--ink-2); background: var(--soft); }
+.pill.pushed-to { color: var(--violet); background: var(--violet-bg); box-shadow: none; }
+/* קטגוריות – נקודה קטנה וטקסט ניטרלי */
+.cat { background: none; color: var(--muted); padding: 2px 0; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+.cat::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+.cat-dot { color: var(--ink-2); }
+.cat-dot::before { box-shadow: none; }
+.cat-toggle { border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.cat-toggle:hover { border-color: #3a3e48; color: var(--ink-2); }
+.cat-toggle.on { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--ink); border-color: color-mix(in srgb, var(--c) 55%, transparent); font-weight: 600; }
+.owner-tag { background: none; box-shadow: none; color: var(--ink-2); padding: 0; font-weight: 600; }
+.owner-tag i { background: color-mix(in srgb, var(--c) 30%, var(--card)); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent); }
+
+/* פניה שהמנהל הקפיץ – הבלטה שקטה וקבועה, בלי מסגרת מסתובבת */
+.inq.pushed { background: color-mix(in srgb, var(--violet) 7%, transparent); box-shadow: inset -3px 0 0 var(--violet); animation: none; }
+.inq.pushed::before { content: none; }
+.inq.pushed.sel { background: color-mix(in srgb, var(--violet) 11%, var(--card-2)); }
+.inq-push { background: none; border: 0; border-inline-start: 2px solid color-mix(in srgb, var(--violet) 50%, transparent); border-radius: 0; padding: 2px 10px; }
+.ip-tag { color: var(--violet); }
+.ip-tag .i { color: var(--violet); }
+
+/* ---- חלונית השיחה ---- */
+.d-head { background: none; padding: 26px 30px 20px; }
+.d-subj { font-size: 17px; font-weight: 600; color: var(--ink-2); margin-top: 12px; }
+.d-email a:hover { color: var(--gold); }
+.d-actions { gap: 8px; margin-top: 18px; }
+.convo { background: none; padding: 26px 30px; gap: 16px; }
+.day { background: none; border: 0; color: var(--muted); font-size: 12.5px; padding: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; }
+.day::before, .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.event { background: none; color: var(--muted); }
+.event b { color: var(--ink-2); }
+.bubble { border-radius: 12px; box-shadow: none; padding: 13px 16px 11px; }
+.row.in .bubble { background: var(--card); border: 1px solid var(--line); border-end-start-radius: 4px; }
+.row.out .bubble { background: color-mix(in srgb, var(--c) 6%, var(--card-2)); border: 1px solid var(--line); border-end-end-radius: 4px; }
+.row.out .b-who { color: var(--ink); }
+.b-tag, .row.in .b-tag { background: none; color: var(--muted); padding: 0; font-weight: 500; }
+.b-body { line-height: 1.7; max-width: 70ch; }
+.quoted { background: rgba(255,255,255,.025); border-inline-start: 2px solid var(--line); border-radius: 0 6px 6px 0; }
+.q-toggle:hover, .att:hover, .att-dl:hover { color: var(--gold) !important; }
+.att:hover, .att-img:hover img { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.locked { background: none; color: var(--muted); }
+.locked b { color: var(--gold); }
+.empty-crest { width: 170px; max-width: 46%; height: auto; margin: 0 auto 10px; opacity: .09; pointer-events: none; user-select: none; }
+.empty-detail { color: var(--muted); font-size: 15px; }
+
+/* כתיבת תשובה */
+.composer { background: var(--bg); padding: 16px 30px 18px; }
+.c-box { border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.c-box:focus-within { border-color: color-mix(in srgb, var(--gold) 65%, var(--line)); box-shadow: 0 0 0 3px var(--gold-bg); }
+.c-foot { background: var(--bg-2); border-top: 1px solid var(--line); }
+.c-to:focus, .c-to-reset:hover { border-color: color-mix(in srgb, var(--gold) 65%, var(--line)); box-shadow: none; }
+.c-box.drag { border-color: var(--gold); }
+.c-box .drop-hint { background: var(--gold-bg); color: var(--gold); }
+.bar span { background: var(--gold); }
+.send-box { background: var(--card); border-color: var(--line); }
+
+/* הערה פנימית – פתק שקט, בלי פסים */
+.notes-box { border: 1px solid var(--line); border-inline-start: 2px solid var(--amber); border-radius: 10px; background: var(--card); }
+.nb-head { color: var(--amber); }
+.note { background: var(--card); border: 1px solid var(--line); border-inline-start: 2px solid var(--amber); border-radius: 10px; }
+.n-tag { background: none; color: var(--amber); padding: 0; }
+.note-btn { background: transparent; color: var(--amber); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 40%, transparent); }
+
+/* הקפצת מנהל – סגול מעומעם, סטטי */
+.push-box { background: var(--card); border: 1px solid var(--line); border-inline-start: 2px solid var(--violet); border-radius: 10px; }
+.pb-ic { background: none; color: var(--violet); width: 20px; }
+.pb-title { color: var(--ink); }
+.pb-note { color: var(--muted); opacity: 1; }
+.push-btn, .pn-ack { background: var(--violet); color: #17132a; box-shadow: none; }
+.pb-who.on { border-color: color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 12%, var(--bg-2)); box-shadow: none; }
+.note.push { background: var(--card); border: 1px solid var(--line); border-inline-start: 2px solid var(--violet); box-shadow: none; }
+.note.push.pinned { animation: none; }
+.note.push.pinned::after { content: none; }
+.pn-badge { background: none; color: var(--violet); padding: 0; box-shadow: none; }
+.note.push .n-head b { color: var(--ink); }
+
+/* מייל שחזר */
+.bounce-alert { background: var(--card); box-shadow: none; border: 1px solid var(--line); border-inline-start: 2px solid var(--red); border-radius: 10px; }
+.ba-ic { background: none; }
+.ba-title { color: var(--ink); }
+
+/* ---- דיאלוגים והודעות ---- */
+.dlg { border-radius: 14px; box-shadow: 0 30px 70px rgba(0,0,0,.45); }
+.dlg::backdrop { background: rgba(8,9,12,.65); backdrop-filter: blur(3px); }
+.dlg-icon { background: var(--soft); color: var(--ink-2); box-shadow: none; border-radius: 12px; }
+.dlg-icon.red { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); box-shadow: none; }
+.dlg b { color: var(--ink); }
+.field textarea:focus, .field input:focus, .field select:focus { border-color: color-mix(in srgb, var(--gold) 65%, var(--line)); }
+.field textarea, .field input, .field select { border-width: 1px; border-radius: 9px; }
+.pick { border-radius: 10px; border-width: 1px; background: transparent; }
+.pick:hover { transform: none; background: var(--hover); }
+.role-b, .cur-b { background: var(--soft); color: var(--ink-2); }
+.toast { border-radius: 10px; background: var(--card-2); border-inline-start-width: 3px; box-shadow: 0 16px 36px rgba(0,0,0,.4); }
+.toast.err { background: var(--card-2); }
+
+/* מייל חדש */
+.cm-head { background: none; }
+.cm-head::before { content: none; }
+.cm-badge { background: var(--soft); color: var(--gold); box-shadow: none; border-radius: 10px; }
+.cm-row:focus-within { border-bottom-color: var(--gold); }
+.cm-row:focus-within span { color: var(--gold); }
+
+/* ---- מסכי ניהול ---- */
+.manage-pane { padding: 28px 28px 48px; }
+.mg-head p { color: var(--muted); }
+.seg { background: transparent; border-radius: 9px; }
+.seg-b { border-radius: 7px; }
+.seg-b.on, .range .seg-b.on { background: var(--card-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--gold); }
+.seg-b.on span { background: none; color: var(--gold); }
+.seg-b.warm:not(.on) span { background: var(--gold); color: var(--gold-ink); }
+.seg-b.alert:not(.on) span { background: var(--red); color: #1f0d0b; }
+.panel { background: var(--card); border-radius: 12px; }
+.now-b { background: transparent; border-radius: 9px; }
+.now-b:hover { transform: none; border-color: #3a3e48; }
+.now-b.warn { border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+.now-cta { background: var(--gold); color: var(--gold-ink); box-shadow: none; border-radius: 9px; }
+.now-cta:hover { filter: none; transform: none; background: #d6b46c; }
+.role-t.manager { color: var(--ink); }
+.num-b.warm { color: var(--gold); }
+.num-b.alert { color: var(--red); }
+.hbar-t i, .share i { opacity: .7; }
+
+/* ---- נייד ---- */
+@media (max-width: 900px) {
+  .topbar { padding: 10px 14px; }
+  .logo { padding-inline-end: 10px; }
+  .logo img { width: 46px; }
+  .brand-title { font-size: 19px; }
+  .layout { padding: 0; gap: 0; }
+  .side-pane { border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; }
+  .list-pane { border-inline-end: 0; }
+  .tab.active, .chip.active { box-shadow: inset 0 -2px 0 var(--gold); }
+  .d-head, .convo, .composer { padding-left: 16px; padding-right: 16px; }
+  .manage-pane { padding: 18px 14px 40px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ============================================================
+   שחור-זהב – גרסה 1.1: יותר חיות וגוון על אותו בסיס נקי (2026-11-18)
+   ============================================================ */
+:root {
+  --bg: #16181f;  --bg-2: #1b1e26;  --card: #21242e;  --card-2: #282c38;
+  --line: #333746;  --soft: #2c303c;  --hover: #262a35;
+  --ink: #f2efe8;  --ink-2: #d0ccc2;  --muted: #9693a0;
+  --gold: #d8ae58;  --gold-bg: color-mix(in srgb, var(--gold) 15%, transparent);
+  --blue: #78a7ee;   --blue-bg: color-mix(in srgb, var(--blue) 16%, transparent);
+  --amber: #ecb456;  --amber-bg: color-mix(in srgb, var(--amber) 16%, transparent);
+  --green: #66cf95;  --green-bg: color-mix(in srgb, var(--green) 15%, transparent);
+  --violet: #a994f2; --violet-bg: color-mix(in srgb, var(--violet) 16%, transparent);
+  --pink: #e58bb8;   --pink-bg: color-mix(in srgb, var(--pink) 16%, transparent);
+  --red: #ef7b72;    --teal: #5ccbbd;
+}
+body { background:
+  radial-gradient(900px 480px at 100% -12%, rgba(216,174,88,.08), transparent 60%),
+  radial-gradient(800px 500px at -10% 115%, rgba(120,167,238,.07), transparent 60%),
+  var(--bg); background-attachment: fixed; }
+.topbar { background: color-mix(in srgb, var(--bg-2) 80%, transparent); }
+.topbar::after { content: ''; position: absolute; inset-inline: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 55%, transparent), transparent); opacity: 1; }
+.btn.primary:hover, .now-cta:hover { background: #e3bb67; }
+
+/* הודעות עליונות – קטנות, ממורכזות, מסגרת דקה מלאה */
+.notice { justify-content: center; margin: 12px 22px 0; gap: 8px; }
+.nt { flex: 0 1 auto; max-width: 560px; gap: 9px; padding: 6px 14px 6px 10px; font-size: 13.5px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, var(--card)); }
+.nt:hover { background: color-mix(in srgb, var(--c) 16%, var(--card)); }
+.nt b { font-size: 14.5px; color: color-mix(in srgb, var(--c) 45%, white); }
+.nt-ic { width: 20px; height: 20px; }
+.nt-ic .i { width: 15px; height: 15px; }
+.nt-go { font-size: 12.5px; color: color-mix(in srgb, var(--c) 55%, var(--ink-2)); }
+.nt.push { background: color-mix(in srgb, var(--violet) 10%, var(--card)); }
+
+/* חלוקה עדינה בין האזורים */
+@media (min-width: 901px) {
+  .layout { gap: 10px; padding: 10px 14px 14px; }
+  .side-pane, .list-pane, .detail-pane { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .side-pane { background: var(--bg-2); overflow-y: auto; }
+  .list-pane { background: var(--card); }
+  .detail-pane { background: color-mix(in srgb, var(--card) 55%, var(--bg-2)); overflow-y: auto; }
+  .composer { background: transparent; }
+}
+.filters { background: color-mix(in srgb, var(--card-2) 40%, transparent); }
+
+/* בחירה פעילה – פס זהב + נגיעת גוון */
+.tab.active, .chip.active { background: linear-gradient(270deg, color-mix(in srgb, var(--gold) 16%, var(--card-2)), var(--card-2)); }
+.inq.sel { background: linear-gradient(270deg, color-mix(in srgb, var(--gold) 12%, var(--card-2)), var(--card-2)); }
+.inq::after { content: none; }
+.pill { padding: 2px 9px; }
+.cat { color: var(--ink-2); }
+.cat::before { width: 7px; height: 7px; }
+.avatar { background: color-mix(in srgb, var(--c) 14%, var(--card-2)); color: color-mix(in srgb, var(--c) 45%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent); }
+.avatar.lg { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent); }
+
+/* שרשור – הודעות הצוות בגוון ברור יותר */
+.row.out .bubble { background: linear-gradient(135deg, color-mix(in srgb, var(--c) 22%, var(--card-2)), color-mix(in srgb, var(--c) 12%, var(--card-2)));
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+.row.out .b-who { color: color-mix(in srgb, var(--c) 40%, white); }
+.row.out .b-tag { color: color-mix(in srgb, var(--c) 50%, white); }
+
+/* ניהול מענה – כותרות בגופן הממשק, מודגשות ונקיות */
+.mg-head h2 { font-family: inherit; font-weight: 800; font-size: 28px; letter-spacing: -.3px; }
+.kpi-n { font-family: inherit; font-weight: 700; font-size: 38px; letter-spacing: -.5px; }
+.kpi { position: relative; }
+.kpi:nth-child(1) { --c: var(--green); } .kpi:nth-child(2) { --c: var(--blue); } .kpi:nth-child(3) { --c: var(--gold); }
+.kpi::after { content: ''; position: absolute; inset-inline-start: 24px; top: 0; width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--c); }
+.sec-head h3 { font-size: 16.5px; font-weight: 700; }
+.who-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
+.hbar-t i { opacity: 1; }
+.now-b b { color: var(--gold); }
+.now-b.warn b { color: var(--red); }
+
+/* גרף פילוח לפי מזכירות (טווח של יום אחד) */
+.mcol .mbars { height: 100%; padding-bottom: 22px; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; gap: 5px; width: 100%; }
+.mcol .mbar { width: min(34px, 38%); margin-bottom: 0; }
+.mcol .mbar span { border-radius: 5px 5px 0 0; opacity: 1; }
+.mcol .mbar.soft span { opacity: .4; }
+.mcol .xl { font-size: 12.5px; color: var(--ink-2); }
+.stack span { opacity: 1; }
+
+@media (max-width: 900px) {
+  .notice { margin: 10px 12px 0; }
+  .nt { border-radius: 14px; }
+}
+
+/* ============================================================
+   התאמה למסכים 1.2 – כניסה בלי גלילה, מסך מלא לפניה, שורה עליונה שלא נחתכת
+   ============================================================ */
+
+/* מסך כניסה: הכרטיס תמיד בגובה החלון; אם יש הרבה משתמשים – הרשימה נגללת בתוך הכרטיס */
+.login { min-height: 100dvh; padding: 16px; }
+.login-card { max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+#login-step1 { display: flex; flex-direction: column; min-height: 0; }
+.login-users { overflow-y: auto; min-height: 0; padding: 2px; margin: -2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+@media (max-height: 860px) {
+  .login-card { padding: 28px 32px 24px; }
+  .login-logo { margin-bottom: 14px; }
+  .login-logo img { width: 92px; }
+  .login h1 { font-size: 26px; }
+  .login-q { margin: 14px 0 10px; }
+  .login-users { gap: 8px; }
+  .login-user { padding: 9px 13px; }
+}
+@media (max-height: 620px) {
+  .login-logo img { width: 64px; }
+  .login-logo { margin-bottom: 8px; }
+  .login-card { padding: 20px 28px 18px; }
+  .login h1 { font-size: 22px; }
+}
+
+/* כפתור "מסך מלא" – בפינת הפניה */
+.wide-btn { flex: none; align-self: flex-start; display: inline-flex; white-space: nowrap; align-items: center; gap: 7px;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px 5px 10px; transition: color .12s, border-color .12s, background .12s; }
+.wide-btn .i { width: 15px; height: 15px; color: var(--gold); }
+.wide-btn:hover { color: var(--ink); background: var(--hover); border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); }
+.wide-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.wide-btn[aria-pressed="true"] { color: var(--ink); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: color-mix(in srgb, var(--gold) 9%, transparent); }
+@media (min-width: 901px) {
+  .layout.wide { grid-template-columns: minmax(0, 1fr); }
+  .layout.wide .side-pane, .layout.wide .list-pane { display: none; }
+  /* במסך מלא – עמודת קריאה ממורכזת, לא שורות ארוכות מדי */
+  .layout.wide .detail-pane > :not(.bounce-alert):not(.note) { padding-inline: max(30px, calc((100% - 1180px) / 2)); }
+  .layout.wide .detail-pane > .bounce-alert, .layout.wide .detail-pane > .note { margin-inline: max(20px, calc((100% - 1180px) / 2)); }
+}
+@media (max-width: 900px) { .wide-btn { display: none; } .d-top { padding-inline-end: 0; } }
+
+/* הקפצה למזכירה – מקופלת לשורה אחת */
+.pb-toggle { display: flex; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.pb-toggle .chev { width: 14px; height: 14px; color: var(--muted); margin-inline-start: auto; transition: transform .2s; flex: none; }
+.pb-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.pb-toggle:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; border-radius: 6px; }
+.push-box.closed { display: inline-flex; padding: 5px 12px 5px 8px; border-radius: 999px; margin-top: 10px; border: 1px solid color-mix(in srgb, var(--violet) 40%, var(--line)); }
+.push-box.closed .pb-toggle { margin: 0; gap: 8px; width: auto; }
+.push-box.closed .pb-ic { width: 22px; height: 22px; border-radius: 7px; }
+.push-box.closed .pb-title { font-size: 13px; font-weight: 600; }
+.push-box.closed:hover { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+.pb-draft { font-size: 11px; font-weight: 700; color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); padding: 1px 8px; border-radius: 999px; }
+
+/* שורה עליונה: "יציאה" לא נחתך ברוחב בינוני */
+.me .btn { white-space: nowrap; }
+@media (min-width: 901px) {
+  .brand, .main-nav, .me, .compose-btn { flex: none; }
+  .stats { min-width: 0; flex-wrap: nowrap; }
+}
+@media (min-width: 901px) and (max-width: 1280px) {
+  .topbar { gap: 12px; padding-inline: 16px; }
+  .compose-btn span { display: none; }
+  .compose-btn { padding: 8px 10px; }
+  .sync > span:last-child { display: none; }
+  .me-role { display: none; }
+  .brand-sub { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  .main-nav { margin-inline-start: 4px; }
+  .brand-title { display: none; }
+  .stat .lbl { display: none; }
+}
+
+/* ============================================================
+   כותרת פניה קומפקטית 1.3 – השיחה היא החלק הדומיננטי
+   שורה 1: פונה + נושא + סטטוס + מסך מלא. שורה 2: פעולות, סיווג, הקפצה.
+   מה שנפתח (תגיות / הקפצה) יורד לשורה מתחת – לא תופס מקום כשהוא סגור.
+   ============================================================ */
+.d-head { padding: 14px 30px 12px; }
+.d-top { flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.d-top .avatar.lg { width: 40px; height: 40px; font-size: 15px; }
+.d-who { flex: 1 1 240px; min-width: 0; }
+.d-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; min-width: 0; }
+.d-name { font-size: 18px; line-height: 1.3; }
+.d-email { font-size: 12.5px; }
+.d-subj { margin: 1px 0 0; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-top > .d-state { margin-top: 0; flex: 0 1 auto; gap: 6px; justify-content: flex-end; }
+.d-top > .wide-btn { align-self: center; }
+
+.d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 11px; }
+.d-bar > .d-actions { margin-top: 0; gap: 6px; }
+.d-bar .d-actions .btn { padding: 7px 13px; font-size: 13.5px; }
+.d-bar .d-actions .btn.sm { padding: 6px 11px; font-size: 13px; }
+/* סיווג והקפצה – בשורה העליונה, ליד "מסך מלא". מה שנפתח יורד לשורה משלו מתחת */
+.d-top > .d-cats { display: contents; }
+.d-top .cats-sel { font-size: 12px; }
+.d-top .cats-all { order: 10; margin-top: 4px; }
+.d-top > .push-box { margin-top: 0; }
+.d-top > .push-box:not(.closed) { order: 11; flex: 1 1 100%; margin-top: 4px; }
+/* הערה פנימית (חבר צוות): כותרת ושדה באותה שורה */
+.d-bar > .notes-box { order: 11; flex: 1 1 100%; margin-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; }
+.d-bar > .notes-box .nb-head { margin: 0; flex: none; }
+.d-bar > .notes-box .nb-row { flex: 1 1 320px; margin: 0; }
+
+/* "מטפל/ת בפניה הזו" וכו' – שורה דקה */
+.detail-pane > .locked { padding: 7px 20px; font-size: 13.5px; }
+.convo { padding-top: 16px; }
+
+@media (max-width: 900px) {
+  .d-head { padding: 12px 16px 10px; }
+  .d-top > .d-state { flex-basis: 100%; justify-content: flex-start; }
+}
+
+/* כפתור מסך מלא – אייקון חלון בפינת הכותרת (לא תופס מקום בשורה) */
+@media (min-width: 901px) {
+  .d-top { position: relative; padding-inline-end: 44px; }
+  .d-top > .wide-btn { position: absolute; inset-inline-end: 0; top: 4px; }
+}
+.wide-btn { width: 32px; height: 32px; padding: 0; justify-content: center; border-color: transparent; color: var(--muted); }
+.wide-btn .i { width: 17px; height: 17px; color: currentColor; }
+.wide-btn:hover { color: var(--gold); border-color: var(--line); background: var(--hover); }
+.wide-btn[aria-pressed="true"] { color: var(--ink-2); border-color: transparent; background: transparent; }
+.wide-btn[aria-pressed="true"]:hover { color: var(--gold); border-color: var(--line); background: var(--hover); }
+
+/* ---------- תרגום ---------- */
+/* כפתור בכותרת ההודעה: מסגרת זהב דקה, כמו שאר הפעולות במערכת. הוא הדבר היחיד שבולט בכותרת */
+.b-head { flex-wrap: wrap; align-items: center; }
+.b-head .b-who { flex: 1 1 auto; min-width: 0; }
+.tr-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 12px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.3;
+  color: var(--gold); background: var(--gold-bg); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.tr-pill:hover { background: color-mix(in srgb, var(--gold) 22%, transparent); }
+.tr-pill:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tr-pill.on { color: var(--gold-ink); background: var(--gold); border-color: var(--gold); }
+.tr-pill.busy { cursor: default; font-weight: 500; }
+.tr-pill.busy .i { animation: trSpin 1.6s linear infinite; }
+.tr-pill .i { width: 15px; height: 15px; flex: none; }
+@keyframes trSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tr-pill.busy .i { animation: none; } }
+/* התרגום: מיד מתחת לכותרת, מעל המקור, עם קו זהב בצד */
+.b-tr { margin: 8px 0 12px; padding: 2px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--gold); }
+.tr-body { white-space: pre-wrap; line-height: 1.75; word-break: break-word; font-size: 15px; color: var(--ink); max-width: 70ch; }
+.tr-note { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.tr-err { margin: 6px 0 10px; font-size: 12.5px; color: var(--red); }
+.b-tr + .b-body { color: var(--ink-2); }
+#tr-reply-btn .i, #tr-reply-undo .i { width: 15px; height: 15px; }
+
+/* ---------- מחיקת הודעה: פח קטן בכותרת הבועה, אישור קצר במקום ---------- */
+.m-del { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: -4px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); cursor: pointer; opacity: .45; transition: opacity .15s, color .15s, background-color .15s; }
+.m-del .i { width: 15px; height: 15px; }
+.bubble:hover .m-del, .m-del:focus-visible { opacity: 1; }
+.m-del:hover { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.m-del:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+@media (hover: none) { .m-del { opacity: .8; } }
+
+.m-del-ask { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--red) 11%, var(--bg-2)); border: 1px solid color-mix(in srgb, var(--red) 38%, transparent);
+  animation: mDelIn .16s ease-out; }
+.m-del-q { color: var(--ink-2); font-weight: 600; padding-inline-start: 4px; }
+.m-del-yes, .m-del-no { font: inherit; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 3px 11px; cursor: pointer; line-height: 1.35; }
+.m-del-yes { display: inline-flex; align-items: center; gap: 5px; border: 0; background: var(--red); color: #1f0f0d; }
+.m-del-yes .i { width: 13px; height: 13px; stroke-width: 2.1; }
+.m-del-yes:hover { background: color-mix(in srgb, var(--red) 85%, white); }
+.m-del-no { border: 1px solid var(--line); background: transparent; color: var(--muted); }
+.m-del-no:hover { color: var(--ink); border-color: var(--muted); }
+.m-del-yes:focus-visible, .m-del-no:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+@keyframes mDelIn { from { opacity: 0; transform: scale(.94); } }
+
+/* ההודעה שנמחקה מתקפלת ונעלמת – כדי שיהיה ברור מה ירד מהשיחה */
+.row.leaving { overflow: hidden; opacity: 0; transform: scale(.97); pointer-events: none;
+  transition: height .28s ease, opacity .18s ease, transform .2s ease; }
+@media (prefers-reduced-motion: reduce) { .m-del-ask { animation: none; } .row.leaving { transition: none; } }
+
+/* מחיקת הפניה כולה: אותו פח, צמוד לכתובת המייל בכותרת; האישור בשורה משלו מתחתיה */
+.d-line .t-del { align-self: center; margin-inline-start: -4px; opacity: .55; }
+.d-head:hover .t-del { opacity: 1; }
+.t-del.on { opacity: 1; color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.t-del-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; padding: 10px 14px;
+  border-radius: 14px; background: color-mix(in srgb, var(--red) 9%, var(--bg-2)); border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+  animation: mDelIn .16s ease-out; }
+.t-del-q { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13.5px; color: var(--ink); }
+.t-del-q > .i { width: 16px; height: 16px; color: var(--red); }
+.t-del-n { flex-basis: 100%; padding-inline-start: 24px; font-size: 12.5px; color: var(--muted); }
+.t-del-btns { display: inline-flex; gap: 6px; }
+.t-del-bar .m-del-yes, .t-del-bar .m-del-no { padding: 5px 14px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .t-del-bar { animation: none; } }

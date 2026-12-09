@@ -14,7 +14,7 @@ const stKey = it => it.status === 'handled' && it.tracking ? 'tracking' : it.sta
 const daysSince = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400e3));
 const trackAge = iso => { const n = daysSince(iso); return n === 0 ? 'נענתה היום' : n === 1 ? 'ממתינה יום אחד' : `ממתינה ${n} ימים`; };
 // צבע קבוע לכל חבר צוות לפי סדר ההוספה (לא לפי דירוג) – פלטה שנבדקה לעיוורון צבעים על הרקע הכהה
-const TEAM_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
+const TEAM_COLORS = ['#6fa3ea', '#e48c5c', '#5cc48d', '#ddb04f', '#d57caa', '#93bc6c', '#9d8ef2', '#e47d7d'];  // גוונים חיים, תואמים לערכת שחור-זהב
 // אייקוני קו שקטים (במקום אימוג׳י)
 const ICONS = {
   arrow: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
@@ -22,6 +22,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  translate: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   ret: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -37,7 +38,11 @@ const ICONS = {
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
+  trash: '<path d="M4.5 7h15"/><path d="M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2"/><path d="M6.5 7l.8 11.6A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-1.9L17.5 7"/><path d="M10.2 10.5v6M13.8 10.5v6"/>',
   bounce: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/>',
+  // כמו כפתורי החלון: ריבוע = הגדלה, שני ריבועים חופפים = חזרה לגודל רגיל
+  expand: '<rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/>',
+  shrink: '<rect x="3.5" y="8" width="12.5" height="12.5" rx="1.5"/><path d="M8 8V5a1.5 1.5 0 0 1 1.5-1.5H19A1.5 1.5 0 0 1 20.5 5v9.5A1.5 1.5 0 0 1 19 16h-3"/>',
 };
 const ic = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 const isMgr = () => !!(S.me && S.me.manager);
@@ -75,8 +80,8 @@ const CUST_COLORS = ['#3b6cf6', '#7c4dff', '#0f9f8f', '#e8488a', '#f08c1a', '#0e
 
 
 const S = {
-  cfg: null, me: null, view: 'open', sub: 'open', done: false, member: null, range: '', wr: { preset: '0' }, workedCounts: null, screen: 'inbox', category: null, q: '', byCategory: {}, subCounts: null, noteDraft: {}, pushTo: {}, pushMgrOpen: {}, catsOpen: false, sideCatsOpen: ls.get('koh.sideCats', false),
-  items: [], counts: {}, status: {}, selId: null, detail: null, filesBy: {}, drafts: {}, toBy: {}, sending: null, sendErr: {}, sentOk: {},
+  cfg: null, me: null, view: 'open', sub: 'open', done: false, member: null, range: '', wr: { preset: '0' }, workedCounts: null, screen: 'inbox', category: null, q: '', byCategory: {}, subCounts: null, noteDraft: {}, pushTo: {}, pushMgrOpen: {}, catsOpen: false, wide: ls.get('koh.wide', false), pushOpen: ls.get('koh.pushOpen', false), sideCatsOpen: ls.get('koh.sideCats', false),
+  items: [], counts: {}, status: {}, selId: null, detail: null, filesBy: {}, drafts: {}, toBy: {}, quoteBy: {}, sending: null, sendErr: {}, sentOk: {}, tr: {}, trOrig: {}, delAsk: null, delThreadAsk: null,
   seen: ls.get('koh.seen', {}),
 };
 
@@ -447,19 +452,23 @@ function bubble(m, first) {
   const out = m.direction === 'out';
   const color = out ? (m.authorKey ? teamColor(m.authorKey) : '#3b6cf6') : custColor(S.detail.fromEmail);
   const who = out ? (m.author ? `${m.author} · צוות KOH` : 'צוות KOH') : (m.name || m.email || 'הפונה');
-  const tag = out ? 'תשובת הצוות' : (m.reconstructed && m.email && m.email !== S.detail.fromEmail ? 'צד נוסף' : 'הפונה');
+  const tag = out ? 'תשובת הצוות' : m.forwarded ? 'הועבר מהצוות' : (m.reconstructed && m.email && m.email !== S.detail.fromEmail ? 'צד נוסף' : 'הפונה');
   // ההיסטוריה המצוטטת מוצגת רק בהודעה הראשונה – בשאר היא כבר מופיעה בשרשור עצמו
   const showQuoted = m.quoted && first;
+  const en = !out && looksEnglish(bodyText(m));
   return `
     <div class="row ${m.direction}">
       ${avatar(out ? (m.author || 'KOH') : who, color, out ? 'sm team' : 'sm')}
       <div class="bubble" style="--c:${color}">
         <div class="b-head">
           <span class="b-who"><span class="b-tag">${tag}</span>${esc(who)}</span>
+          ${en ? trBtn(m.id) : ''}
           <span class="b-time">${m.dateUnknown ? '' : hm(m.date)}</span>
+          ${canDelMsg(m) ? delBtn(m.id) : ''}
         </div>
         ${!out && m.email && m.email !== m.name ? `<div class="b-email">${esc(m.email)}</div>` : ''}
-        <div class="b-body">${esc(bodyText(m)) || '<span class="b-empty">(הודעה ללא טקסט)</span>'}</div>
+        ${en ? trBox(m.id) : ''}
+        <div class="b-body"${en ? ' dir="ltr"' : ''}>${esc(bodyText(m)) || '<span class="b-empty">(הודעה ללא טקסט)</span>'}</div>
         ${m.reconstructed ? '<div class="b-recon" title="ההודעה הזו לא יובאה בנפרד – היא שוחזרה מתוך ההיסטוריה שמצוטטת בהודעה מאוחרת יותר">↩ מתוך ההתכתבות המצוטטת</div>' : ''}
         ${showQuoted ? `<button class="q-toggle" data-q="${m.id}">הצג היסטוריה קודמת</button><div class="quoted" id="q-${m.id}" hidden>${esc(m.quoted)}</div>` : ''}
         ${m.attachments.length ? attList(m.attachments) : ''}
@@ -471,6 +480,114 @@ function bubble(m, first) {
         ${m.bounce ? `<div class="b-deliv fail">${ic('bounce')}<span><b>הודעת "מייל חוזר"</b> – ${esc(m.bounce.reason)} לא נמצא במערכת המייל המקורי שחזר${m.bounce.to && m.bounce.to.length ? ` (<span dir="ltr">${esc(m.bounce.to.join(', '))}</span>)` : ''}.</span></div>` : ''}
       </div>
     </div>`;
+}
+
+// ---------- מחיקת הודעה ----------
+// פח קטן בכותרת ההודעה → אישור קצר במקום → ההודעה נעלמת מיד, וג'ימייל מעביר אותה לאשפה ברקע.
+// רק הודעות אמיתיות מהתיבה (לא משוחזרות מציטוט ולא "נשלח" שעוד לא סונכרן), ורק במי שמותר לה לפעול בפניה.
+function canDelMsg(m) {
+  const d = S.detail;
+  if (!d || d.readOnly || typeof m.id !== 'number' || m.reconstructed) return false;
+  return isMgr() || d.status === 'new' || d.assignee === S.me.key;
+}
+function delBtn(id) {
+  if (S.delAsk === id) return `<span class="m-del-ask" data-mdel-slot="${id}" role="group" aria-label="אישור מחיקת ההודעה">
+      <span class="m-del-q">למחוק את ההודעה?</span>
+      <button type="button" class="m-del-yes" data-mdel-yes="${id}">${ic('trash')} מחיקה</button>
+      <button type="button" class="m-del-no" data-mdel-no>ביטול</button>
+    </span>`;
+  return `<button type="button" class="m-del" data-mdel="${id}" data-mdel-slot="${id}" title="מחיקת ההודעה" aria-label="מחיקת ההודעה">${ic('trash')}</button>`;
+}
+function delPaint(id, focus) {
+  const el = document.querySelector(`[data-mdel-slot="${id}"]`); if (!el) return;
+  el.outerHTML = delBtn(id);
+  if (focus) document.querySelector(focus)?.focus();
+}
+function delAsk(id) {
+  const prev = S.delAsk; S.delAsk = id;
+  if (prev != null && prev !== id) delPaint(prev);
+  delPaint(id, `[data-mdel-yes="${id}"]`);
+}
+function delCancel() {
+  const id = S.delAsk; if (id == null) return;
+  S.delAsk = null; delPaint(id, `[data-mdel="${id}"]`);
+}
+async function deleteMsg(id) {
+  const d = S.detail; if (!d) return;
+  S.delAsk = null;
+  const row = document.querySelector(`[data-mdel-slot="${id}"]`)?.closest('.row');
+  // מיד: ההודעה יוצאת מהמסך (לא מחכים לשרת)
+  d.messages = d.messages.filter(m => m.id !== id);
+  if (row) {
+    row.style.height = row.offsetHeight + 'px';
+    void row.offsetHeight;
+    row.classList.add('leaving');
+    row.style.height = '0px';
+    setTimeout(() => row.remove(), 320);
+  }
+  const rest = d.messages.filter(m => typeof m.id === 'number');
+  if (!rest.length) { S.detail = null; S.selId = null; $('#layout').classList.remove('show-detail'); setTimeout(renderDetail, 330); }
+  try {
+    const res = await api(`/inquiries/${encodeURIComponent(d.id)}/messages/${id}`, { method: 'DELETE' });
+    const still = S.selId === d.id || S.selId === res.id;
+    if (res.removed || res.hidden) {
+      if (still) { S.detail = null; S.selId = null; $('#layout').classList.remove('show-detail'); renderDetail(); }
+      toast(res.removed ? 'ההודעה נמחקה. לא נשארו הודעות בפניה, והיא ירדה מהרשימה' : 'ההודעה נמחקה', 'ok');
+    } else {
+      if (still) { S.selId = res.id; S.detail = res; setTimeout(() => { if (S.detail === res) renderDetail(); }, row ? 330 : 0); }
+      toast('ההודעה נמחקה', 'ok', 2200);
+    }
+    loadList().catch(() => {});
+  } catch (e) {
+    toast(e.message, 'err');
+    if (!S.selId) S.selId = d.id;
+    await refresh().catch(() => {});
+  }
+}
+
+// ---------- מחיקת הפניה כולה (פח ליד כתובת המייל בכותרת) ----------
+const canDelThread = d => !!d && !d.readOnly && (isMgr() || d.status === 'new' || d.assignee === S.me.key);
+function threadDelBtn(d) {
+  const on = S.delThreadAsk === d.id;
+  return `<button type="button" class="m-del t-del${on ? ' on' : ''}" id="t-del-btn" data-tdel title="מחיקת הפניה כולה" aria-label="מחיקת הפניה כולה" aria-expanded="${on}">${ic('trash')}</button>`;
+}
+// האישור נפתח בשורה משלו מתחת לכותרת – רחב מספיק גם כשהכותרת צפופה
+function threadAskBar(d) {
+  if (S.delThreadAsk !== d.id) return '';
+  const n = d.messages.filter(m => typeof m.id === 'number').length;
+  return `<div class="t-del-bar" role="group" aria-label="אישור מחיקת הפניה">
+      <span class="t-del-q">${ic('trash')} <span>למחוק את כל הפניה של <b><bdi>${esc(d.fromEmail || d.fromName)}</bdi></b>?</span>
+        <span class="t-del-n">${n > 1 ? `${n} ההודעות יעברו` : 'ההודעה תעבור'} לאשפה בג׳ימייל ולא יישמרו בדשבורד.</span></span>
+      <span class="t-del-btns">
+        <button type="button" class="m-del-yes" id="t-del-yes">מחיקת הפניה</button>
+        <button type="button" class="m-del-no" id="t-del-no">ביטול</button>
+      </span>
+    </div>`;
+}
+function threadDelPaint(focus) {
+  const d = S.detail; if (!d) return;
+  const b = $('#t-del-btn'); if (b) b.outerHTML = threadDelBtn(d);
+  const slot = $('#t-ask-slot'); if (slot) slot.innerHTML = threadAskBar(d);
+  if (focus) $(focus)?.focus();
+}
+async function deleteThread() {
+  const d = S.detail; if (!d) return;
+  S.delThreadAsk = null;
+  // מיד: הפניה יוצאת מהרשימה ומהמסך
+  S.items = S.items.filter(x => x.id !== d.id);
+  S.detail = null; S.selId = null; S._listHtml = null;
+  $('#layout').classList.remove('show-detail');
+  renderList(); renderDetail();
+  try {
+    await api(`/inquiries/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+    delete S.drafts[d.id]; delete S.filesBy[d.id];
+    toast('הפניה נמחקה', 'ok', 2500);
+    loadList().catch(() => {});
+  } catch (e) {
+    toast(e.message, 'err');
+    await loadList().catch(() => {});
+    if (!S.selId) openInquiry(d.id).catch(() => {});
+  }
 }
 
 // קבצים מצורפים: תמונות מוצגות כתמונה ממוזערת, PDF/טקסט נפתחים בלשונית חדשה – בלי להוריד. ⬇ = הורדה.
@@ -496,6 +613,120 @@ function bodyText(m) {
   if (m.body) m = { ...m, body: m.body.replace(SIG_IMG_RE, '').trim() };
   if (!m.body || !m.attachments.some(a => a.id && IMG_RE.test(a.type || ''))) return m.body;
   return m.body.replace(/^[ \t]*\[image:[^\]\n]{0,200}\][ \t]*\n?/gim, '').trim();
+}
+
+// ---------- תרגום (המתרגם המובנה של כרום – רץ במחשב עצמו, הטקסט לא נשלח לשום שרת) ----------
+// כמו isEnglish בשרת: לפחות 10 אותיות לטיניות, ועברית עד 25% מהן
+function looksEnglish(t) {
+  t = String(t || '');
+  const lat = (t.match(/[A-Za-z]/g) || []).length, heb = (t.match(/[֐-׿]/g) || []).length;
+  return lat >= 10 && heb <= lat * 0.25;
+}
+const TR_LANG = { he: ['he', 'iw'], en: ['en'] };
+const trCache = {};
+function trMsg(msg) { const el = $('#tr-status'); return el ? (el.textContent = msg) : null; }
+// מחזיר מתרגם מוכן. onProgress(0..1) בזמן הורדת המודל (פעם ראשונה בכל מחשב)
+async function getTranslator(from, to, onProgress) {
+  const key = from + '>' + to;
+  if (trCache[key]) return trCache[key];
+  if (!('Translator' in self)) throw new Error('התרגום עובד רק בדפדפן כרום (גרסה 138 ומעלה) או אדג׳ (148 ומעלה) במחשב. בטלפון ובדפדפנים אחרים הוא לא זמין.');
+  let opts = null;
+  for (const s of TR_LANG[from]) for (const t of TR_LANG[to]) {
+    if (opts) break;
+    const o = { sourceLanguage: s, targetLanguage: t };
+    try { if (await Translator.availability(o) !== 'unavailable') opts = o; } catch {}
+  }
+  if (!opts) throw new Error('הדפדפן במחשב הזה לא תומך בתרגום בין אנגלית לעברית. נסו לעדכן את כרום לגרסה האחרונה.');
+  const p = Translator.create({ ...opts, monitor(m) { m.addEventListener('downloadprogress', e => onProgress && onProgress(e.loaded)); } });
+  trCache[key] = p;
+  try { return await p; } catch (e) { delete trCache[key]; throw e; }
+}
+// מתרגם פסקה-פסקה כדי לשמור על חלוקת השורות של המייל
+async function translateText(text, from, to, onProgress) {
+  const tr = await getTranslator(from, to, onProgress);
+  const parts = String(text).split(/(\n[ \t]*\n+)/);
+  const out = [];
+  for (const part of parts) out.push(/^\s*$/.test(part) ? part : await tr.translate(part));
+  return out.join('').trim();
+}
+function trErr(e) {
+  const m = e && e.message || '';
+  if (e && e.name === 'NotAllowedError') return 'הדפדפן לא אישר את הורדת מודל התרגום. לחצו שוב על הכפתור.';
+  if (/[֐-׿]/.test(m)) return m;
+  return 'התרגום נכשל. נסו שוב בעוד רגע.';
+}
+// הכפתור יושב בכותרת ההודעה, והתרגום נפתח מיד מתחתיה – מעל המקור באנגלית
+function trBtn(id) {
+  const t = S.tr[id] || {}, k = esc(String(id));
+  if (t.state === 'busy') return `<span class="tr-pill busy" data-tr-btn="${k}" role="status">${ic('translate')} ${esc(t.msg || 'מתרגם…')}</span>`;
+  const open = t.state === 'done' && t.open;
+  const label = open ? 'הסתרת התרגום' : t.state === 'done' ? 'הצגת התרגום' : t.state === 'err' ? 'ניסיון חוזר' : 'תרגום לעברית';
+  return `<button type="button" class="tr-pill ${open ? 'on' : ''}" data-tr-btn="${k}" data-tr="${k}" aria-expanded="${open}">${ic('translate')} ${label}</button>`;
+}
+function trBox(id) {
+  const t = S.tr[id] || {}, k = esc(String(id));
+  if (t.state === 'err') return `<div class="tr-err" data-tr-box="${k}">${esc(t.err)}</div>`;
+  if (t.state !== 'done' || !t.open) return `<div data-tr-box="${k}" hidden></div>`;
+  return `<div class="b-tr" data-tr-box="${k}">
+      <div class="tr-body" dir="rtl">${esc(t.text)}</div>
+      <div class="tr-note">תרגום אוטומטי, ייתכנו טעויות. המקור באנגלית מופיע למטה.</div>
+    </div>`;
+}
+function trPaint(id) {
+  const q = a => document.querySelector(`[${a}="${CSS.escape(String(id))}"]`);
+  const b = q('data-tr-btn'); if (b) b.outerHTML = trBtn(id);
+  const x = q('data-tr-box'); if (x) x.outerHTML = trBox(id);
+}
+async function toggleTranslate(id) {
+  const t = S.tr[id];
+  if (t && t.state === 'busy') return;
+  if (t && t.state === 'done') { t.open = !t.open; return trPaint(id); }
+  const m = S.detail && S.detail.messages.find(x => String(x.id) === id); if (!m) return;
+  S.tr[id] = { state: 'busy', msg: 'מתרגם…' }; trPaint(id);
+  try {
+    const text = await translateText(bodyText(m), 'en', 'he', p => { S.tr[id].msg = `הורדה ראשונה של התרגום… ${Math.round((p || 0) * 100)}%`; trPaint(id); });
+    S.tr[id] = { state: 'done', open: true, text };
+  } catch (e) { S.tr[id] = { state: 'err', err: trErr(e) }; }
+  trPaint(id);
+}
+// בתיבת התשובה: עברית → אנגלית. הטיוטה המקורית נשמרת, ואפשר לחזור אליה
+const wantsEnglishReply = d => d.categories.includes('english') || d.messages.some(m => m.direction !== 'out' && looksEnglish(bodyText(m)));
+function trReplyBtn(d) {
+  if (!wantsEnglishReply(d)) return '';
+  return S.trOrig[d.id] != null
+    ? `<button class="btn ghost sm" type="button" id="tr-reply-undo" title="מחזיר את הטקסט שכתבתם בעברית">${ic('translate')} חזרה לעברית</button>`
+    : `<button class="btn ghost sm" type="button" id="tr-reply-btn" title="מתרגם את מה שכתבתם לאנגלית. בדקו את התרגום לפני השליחה">${ic('translate')} תרגם לאנגלית</button>`;
+}
+function paintReplyTr() {
+  const old = $('#tr-reply-btn') || $('#tr-reply-undo'); if (!old || !S.detail) return;
+  old.outerHTML = trReplyBtn(S.detail);
+}
+async function translateReply() {
+  const d = S.detail, ta = $('#reply-body'), btn = $('#tr-reply-btn'); if (!d || !ta || !btn) return;
+  const src = ta.value.trim();
+  if (!src) { ta.focus(); return toast('כתבו קודם את התשובה בעברית, ואז לחצו על "תרגם לאנגלית"', 'err', 4000); }
+  const id = d.id;
+  btn.disabled = true; ta.readOnly = true;
+  const label = btn.innerHTML; btn.innerHTML = `${ic('translate')} מתרגם…`;
+  try {
+    const text = await translateText(src, 'he', 'en', p => { const b = $('#tr-reply-btn'); if (b) b.innerHTML = `${ic('translate')} מוריד מודל… ${Math.round((p || 0) * 100)}%`; });
+    S.trOrig[id] = ta.value;
+    S.drafts[id] = text;
+    if (S.detail && S.detail.id === id && $('#reply-body')) { $('#reply-body').value = text; $('#reply-body').dir = 'ltr'; }
+    paintReplyTr();
+    toast('התשובה תורגמה לאנגלית. קראו ובדקו אותה לפני השליחה.', 'ok', 5000);
+  } catch (e) {
+    const b = $('#tr-reply-btn'); if (b) { b.disabled = false; b.innerHTML = label; }
+    toast(trErr(e), 'err');
+  } finally { const t = $('#reply-body'); if (t) t.readOnly = false; }
+}
+function undoReplyTr() {
+  const d = S.detail; if (!d || S.trOrig[d.id] == null) return;
+  const cur = $('#reply-body')?.value || '';
+  if (cur.trim() !== (S.drafts[d.id] || '').trim() && !confirm('ערכתם את התרגום. לחזור לטקסט בעברית? השינויים בתרגום יימחקו.')) return;
+  S.drafts[d.id] = S.trOrig[d.id]; delete S.trOrig[d.id];
+  const ta = $('#reply-body'); if (ta) { ta.value = S.drafts[d.id]; ta.dir = 'auto'; ta.focus(); }
+  paintReplyTr();
 }
 
 function timeline(d) {
@@ -595,9 +826,13 @@ function pushBox(d) {
     : toMgr ? `<div class="pb-note">הפניה נשארת במקומה · תופיע אצל ${esc(teamName(to))} בראש "הפניות שלי"</div>`
     : to !== d.assignee && d.status !== 'handled' ? `<div class="pb-note">הפניה תעבור לטיפול של ${esc(teamName(to))}</div>`
     : to !== d.assignee ? `<div class="pb-note">הפניה תיפתח מחדש אצל ${esc(teamName(to))}</div>` : '';
+  // מקופל כברירת מחדל – שורה אחת, כדי שהשיחה עצמה תקבל את המקום. טיוטה נשמרת גם כשמקפלים.
+  const open = S.pushOpen;
+  const head = `<button type="button" class="pb-head pb-toggle" id="pb-toggle" aria-expanded="${open}"><span class="pb-ic">${ic('bell')}</span><span class="pb-title">${open ? (toMgr ? 'הקפץ הודעה זו למנהל' : 'הקפץ הודעה זו למזכירה') : (toMgr ? 'הקפצה למנהל' : 'הקפצה למזכירה')}</span>
+      ${open ? `<span class="pb-sub">${toMgr ? 'תופיע אצלו' : 'תופיע אצלה'} בראש הפתוחות, מודגשת, עם השם שלך · לא נשלחת לתורם</span>` : ''}${!open && S.noteDraft[d.id] ? '<span class="pb-draft">יש טיוטה</span>' : ''}${ic('chev', 'chev')}</button>`;
+  if (!open) return `<div class="push-box closed">${head}</div>`;
   return `<div class="push-box">
-    <div class="pb-head"><span class="pb-ic">${ic('bell')}</span><span class="pb-title">${toMgr ? 'הקפץ הודעה זו למנהל' : 'הקפץ הודעה זו למזכירה'}</span>
-      <span class="pb-sub">${toMgr ? 'תופיע אצלו' : 'תופיע אצלה'} בראש הפתוחות, מודגשת, עם השם שלך · לא נשלחת לתורם</span></div>
+    ${head}
     <div class="pb-to" role="radiogroup" aria-label="למי להקפיץ">${list.map(u => chip(u, false)).join('') || '<span class="muted">אין מזכירות פעילות</span>'}
       ${mgrs.length ? `<button type="button" class="pb-mgr-btn ${mgrOpen ? 'on' : ''}" data-push-mgr aria-expanded="${mgrOpen}">${ic('user')}הקפצה למנהל${ic('chev', 'chev')}</button>` : ''}</div>
     ${mgrs.length && mgrOpen ? `<div class="pb-to pb-mgrs" role="radiogroup" aria-label="הקפצה למנהל"><span class="pb-lbl">מנהלים:</span>${mgrs.map(u => chip(u, true)).join('')}</div>` : ''}
@@ -632,9 +867,22 @@ function notesBox(d) {
   </div>`;
 }
 
+// מסך מלא: מסתירים את סרגל הצד ואת הרשימה, הפניה תופסת את כל הרוחב
+// כפתור אייקון בפינה, כמו בחלון: ריבוע להגדלה, שני ריבועים לחזרה
+const wideBtn = on => { const t = on ? 'חזרה לגודל רגיל – עם רשימת הפניות (Esc)' : 'מסך מלא – הפניה על כל המסך';
+  return `<button type="button" class="wide-btn" id="wide-btn" aria-pressed="${on}" aria-label="${t}" title="${t}">${ic(on ? 'shrink' : 'expand')}</button>`; };
+function applyWide() { $('#layout').classList.toggle('wide', !!(S.wide && S.detail)); }
+function setWide(on) {
+  S.wide = on; ls.set('koh.wide', on); applyWide();
+  const b = $('#wide-btn');
+  if (b) { b.outerHTML = wideBtn(on); $('#wide-btn').focus(); }
+  if (!on && S.selId) requestAnimationFrame(() => $(`#list [data-id="${CSS.escape(S.selId)}"]`)?.scrollIntoView({ block: 'nearest' }));
+}
+
 function renderDetail() {
   const d = S.detail, el = $('#detail');
-  if (!d) { el.innerHTML = `<div class="empty-detail"><div class="big">${ic('chat')}</div><div>בחרו פניה מהרשימה כדי לראות את כל השיחה</div></div>`; return; }
+  applyWide();
+  if (!d) { el.innerHTML = `<div class="empty-detail"><img class="empty-crest" src="images/koh/koh-logo-white.png" alt="" aria-hidden="true"><div>בחרו פניה מהרשימה כדי לראות את כל השיחה</div></div>`; return; }
   const me = S.me.key;
   const esc_ = d.status === 'escalated';
   const mine = (d.status === 'in_progress' || esc_) && d.assignee === me;
@@ -659,12 +907,10 @@ function renderDetail() {
       <div class="d-top">
         ${avatar(d.fromName, custColor(d.fromEmail), 'lg')}
         <div class="d-who">
-          <div class="d-name">${esc(d.fromName)}</div>
-          <div class="d-email"><a href="mailto:${esc(d.fromEmail)}">${esc(d.fromEmail)}</a></div>
+          <div class="d-line"><span class="d-name">${esc(d.fromName)}</span><span class="d-email"><a href="mailto:${esc(d.fromEmail)}">${esc(d.fromEmail)}</a></span>${canDelThread(d) ? threadDelBtn(d) : ''}</div>
+          <div class="d-subj" title="${esc(d.subject)}">${esc(d.subject)}</div>
         </div>
-      </div>
-      <div class="d-subj">${esc(d.subject)}</div>
-      <div class="d-state">
+        <div class="d-state">
         <span class="pill ${stKey(d)}">${d.tracking ? ic('eye') : ''}${esc(d.status === 'escalated' ? 'אצל המנהל · ' + (MGR_LABEL[d.mgr] || '') : d.status === 'handled' ? doneText(d) : STATUS[d.status])}</span>
         ${d.tracking ? `<span class="pill track-age" title="מאז התשובה האחרונה ללקוח">${trackAge(d.lastActivity)}</span>` : ''}
         ${d.outbound ? `<span class="pill outbound" title="הפניה נפתחה במייל שנשלח יזום מהדשבורד">${ic('mail')}מייל יזום</span>` : ''}
@@ -674,10 +920,16 @@ function renderDetail() {
         ${d.bounced ? `<span class="pill bounced${d.bounced.seen ? ' seen' : ''}">${ic('bounce')}לא הגיע ליעד</span>` : ''}
         ${d.overdue ? `<span class="pill overdue">${waitText(d.lastIncoming)}</span>` : ''}
         ${owner}
+        </div>
+        ${catsBox(d)}
+        ${d.readOnly || !isMgr() ? '' : pushBox(d)}
+        ${wideBtn(S.wide)}
       </div>
-      ${actions ? `<div class="d-actions">${actions}</div>` : ''}
-      ${catsBox(d)}
-      ${d.readOnly ? '' : notesBox(d)}
+      <div id="t-ask-slot">${canDelThread(d) ? threadAskBar(d) : ''}</div>
+      ${actions || (!d.readOnly && !isMgr()) ? `<div class="d-bar">
+        ${actions ? `<div class="d-actions">${actions}</div>` : ''}
+        ${d.readOnly || isMgr() ? '' : notesBox(d)}
+      </div>` : ''}
     </div>
     ${pinnedPushes(d).map(n => pushNote(n, true)).join('')}
     ${bounceAlert(d)}
@@ -702,6 +954,21 @@ function toNote(d) {
 }
 const validEmail = s => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]{2,}$/.test(s);
 
+// ברירת המחדל: בלי ציטוט – מצרפים רק כשמסמנים
+const quoteOn = d => !!d.quote && d.quote.mode !== 'none' && !!S.quoteBy[d.id];
+// מה יצוטט בתחתית התשובה (בפניה שהועברה מהצוות – רק הודעת הפונה, בלי ההתכתבות הפנימית)
+function quoteHtml(d) {
+  const q = d.quote; if (!q) return '';
+  if (q.mode === 'none') return `<div class="c-quote none">${esc(q.label)}</div>`;
+  const off = !quoteOn(d);
+  return `<div class="c-quote ${off ? 'off' : ''}" id="c-quote">
+      <span class="q-lbl">${off ? 'התשובה תישלח בלי ציטוט' : `יצורף ציטוט: ${esc(q.label)}`}</span>
+      ${q.forwarded ? '<span class="q-safe">ההתכתבות הפנימית לא תישלח ללקוח</span>' : ''}
+      <label class="q-off"><input type="checkbox" id="add-quote" ${off ? '' : 'checked'}> ${q.forwarded ? 'צירוף ההודעה של הפונה' : 'צירוף ציטוט'}</label>
+      ${off ? '' : `<details class="q-prev"><summary>מה הלקוח יראה</summary><div class="q-body" dir="auto">${esc(q.preview)}</div></details>`}
+    </div>`;
+}
+
 function composerHtml(d) {
   const blocked = S.status.send && S.status.send.ok === false;
   return `
@@ -713,13 +980,16 @@ function composerHtml(d) {
         <span>· תישלח במייל באותה שרשרת · לכמה נמענים: הפרידו בפסיק</span>
       </div>
       <div class="c-to-note" id="reply-to-note" ${toChanged(d) ? '' : 'hidden'}>${esc(toNote(d))}</div>
+      ${d.replyToTeam && !toChanged(d) ? `<div class="c-warn" id="reply-to-team">שימו לב: הכתובת ${esc(defTo(d))} שייכת לצוות, ולא זוהה בשרשור מי הפונה. אם התשובה מיועדת ללקוח – כתבו את הכתובת שלו בשדה "תשובה אל".</div>` : ''}
+      ${quoteHtml(d)}
       ${blocked ? `<div class="c-warn">שליחת מיילים לא זמינה כרגע בשרת, ולכן התשובה כנראה לא תישלח. אפשר לכתוב – הטיוטה נשמרת.</div>` : ''}
       <div class="c-box" id="c-box">
-        <textarea id="reply-body" placeholder="כתבו כאן את התשובה…">${esc(S.drafts[d.id] || '')}</textarea>
+        <textarea id="reply-body" dir="${S.trOrig[d.id] != null ? 'ltr' : 'auto'}" placeholder="כתבו כאן את התשובה…">${esc(S.drafts[d.id] || '')}</textarea>
         <div class="files" id="files"></div>
         <div class="c-foot">
           <span class="c-hint">אפשר לגרור קבצים לכאן · Ctrl+Enter לשליחה</span>
           <div class="c-btns">
+            ${trReplyBtn(d)}
             <label class="btn ghost sm file-btn">${ic('clip')} צירוף קובץ<input type="file" id="file-input" multiple hidden></label>
             <button class="btn teal send-track" type="button" id="send-track-btn" title="התשובה תישלח, והפניה תעבור ל&quot;טופלו – במעקב&quot; (למשל כשביקשנו מהלקוח קובץ)">${ic('eye')} שליחה והשארה במעקב</button>
             <button class="btn primary" type="submit" id="send-btn" title="התשובה תישלח, והפניה תעבור ל&quot;טופלו – הושלם&quot;">שליחה</button>
@@ -832,6 +1102,7 @@ async function sendReply(track = false) {
   if (total > MAX_TOTAL) return toast('הקבצים גדולים מדי יחד (מעל 24MB). הסירו חלק מהם ונסו שוב.', 'err');
   const fd = new FormData(); fd.append('body', body); if (other) fd.append('to', to);
   track = track && d.status !== 'escalated'; if (track) fd.append('track', '1');
+  if (d.quote && d.quote.mode !== 'none') fd.append('quote', quoteOn(d) ? '1' : '0');
   files.forEach(f => fd.append('files', f));
 
   S.sending = id; S.sendTrack = track; delete S.sendErr[id]; delete S.sentOk[id];
@@ -843,7 +1114,7 @@ async function sendReply(track = false) {
       if (S.detail && S.detail.id === id) renderSendState();
     });
     S.sending = null; S.sendProgress = null;
-    delete S.drafts[id]; delete S.toBy[id]; S.filesBy[id] = []; S.sentOk[id] = to;
+    delete S.drafts[id]; delete S.trOrig[id]; delete S.toBy[id]; delete S.quoteBy[id]; S.filesBy[id] = []; S.sentOk[id] = to;
     toast(`התשובה נשלחה ל-${other ? to : d.fromName}` + (track ? ' · הפניה במעקב' : ''), 'ok');
     if (S.detail && S.detail.id === id) { S.detail = res; renderDetail(); }
     loadList().catch(() => {});
@@ -895,7 +1166,7 @@ function setView(v, sub, member) {
 }
 
 async function openInquiry(id) {
-  if (id !== S.selId) S.catsOpen = false;
+  if (id !== S.selId) { S.catsOpen = false; S.delAsk = null; S.delThreadAsk = null; }
   S.selId = id;
   S.detail = await api('/inquiries/' + encodeURIComponent(id));
   if (S.detail.hidden) return gone();
@@ -1144,6 +1415,9 @@ function bindApp() {
     const a = e.target.closest('[data-act]'); if (a) return act(a.dataset.act);
     const q = e.target.closest('[data-q]');
     if (q) { const box = $('#q-' + q.dataset.q); box.hidden = !box.hidden; q.textContent = box.hidden ? 'הצג היסטוריה קודמת' : 'הסתר היסטוריה'; return; }
+    const trb = e.target.closest('[data-tr]'); if (trb) return toggleTranslate(trb.dataset.tr);
+    if (e.target.closest('#tr-reply-btn')) return translateReply();
+    if (e.target.closest('#tr-reply-undo')) return undoReplyTr();
     const rm = e.target.closest('[data-rm]'); if (rm) { filesOf(S.detail.id).splice(+rm.dataset.rm, 1); renderFiles(); return; }
     if (e.target.closest('#note-add')) return addNote();
     if (e.target.closest('#push-send')) return sendPush();
@@ -1157,8 +1431,18 @@ function bindApp() {
       if (!open && pushMgrTargets().some(u => u.key === S.pushTo[id])) delete S.pushTo[id];
       renderDetail(); return;
     }
+    if (e.target.closest('#wide-btn')) return setWide(!S.wide);
+    if (e.target.closest('#pb-toggle')) { S.pushOpen = !S.pushOpen; ls.set('koh.pushOpen', S.pushOpen); renderDetail(); if (S.pushOpen) $('#note-text')?.focus(); return; }
     if (e.target.closest('#cats-btn')) { S.catsOpen = !S.catsOpen; $('#d-cats').classList.toggle('open', S.catsOpen); $('#cats-btn').setAttribute('aria-expanded', S.catsOpen); return; }
     if (e.target.closest('#send-track-btn')) return sendReply(true);
+    if (e.target.closest('#t-del-yes')) return deleteThread();
+    if (e.target.closest('#t-del-no')) { S.delThreadAsk = null; return threadDelPaint('#t-del-btn'); }
+    if (e.target.closest('[data-tdel]')) { S.delThreadAsk = S.delThreadAsk ? null : S.detail.id; return threadDelPaint(S.delThreadAsk ? '#t-del-yes' : null); }
+    if (S.delThreadAsk != null && !e.target.closest('.t-del-bar')) { S.delThreadAsk = null; threadDelPaint(); }
+    const mdy = e.target.closest('[data-mdel-yes]'); if (mdy) return deleteMsg(+mdy.dataset.mdelYes);
+    if (e.target.closest('[data-mdel-no]')) return delCancel();
+    const md = e.target.closest('[data-mdel]'); if (md) return delAsk(+md.dataset.mdel);
+    if (S.delAsk != null && !e.target.closest('.m-del-ask')) delCancel();
     const nd = e.target.closest('[data-note-del]');
     if (nd) {
       if (!confirm('למחוק את ההערה?')) return;
@@ -1177,7 +1461,13 @@ function bindApp() {
       catch (err) { toast(err.message, 'err'); }
     }
   });
-  det.addEventListener('change', e => { if (e.target.id === 'file-input') { addFiles([...e.target.files]); e.target.value = ''; } });
+  det.addEventListener('change', e => {
+    if (e.target.id === 'file-input') { addFiles([...e.target.files]); e.target.value = ''; }
+    if (e.target.id === 'add-quote') {
+      S.quoteBy[S.detail.id] = e.target.checked;
+      const el = $('#c-quote'); if (el) el.outerHTML = quoteHtml(S.detail);
+    }
+  });
   // גרירת קבצים והדבקת תמונות
   let dragN = 0;
   det.addEventListener('dragenter', e => { if (!$('#c-box') || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); dragN++; $('#c-box').classList.add('drag'); });
@@ -1188,6 +1478,17 @@ function bindApp() {
   // Enter בשדה הנמען לא שולח את המייל – רק עובר לכתיבת התשובה
   det.addEventListener('keydown', e => { if (e.target.id === 'reply-to' && e.key === 'Enter') { e.preventDefault(); $('#reply-body')?.focus(); } });
   det.addEventListener('keydown', e => { if (e.target.id === 'reply-body' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendReply(); } });
+  // Esc – יציאה ממסך מלא (לא כשמקלידים או כשחלון פתוח)
+  det.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (S.delAsk != null) { e.stopPropagation(); delCancel(); }
+    else if (S.delThreadAsk != null) { e.stopPropagation(); S.delThreadAsk = null; threadDelPaint('#t-del-btn'); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || S.delAsk != null || S.delThreadAsk != null || !$('#layout').classList.contains('wide') || document.querySelector('dialog[open]')) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    setWide(false);
+  });
   det.addEventListener('keydown', e => { if (e.target.id === 'note-text' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); isMgr() ? sendPush() : addNote(); } });
   det.addEventListener('input', e => {
     if (e.target.id === 'reply-body') S.drafts[S.detail.id] = e.target.value;

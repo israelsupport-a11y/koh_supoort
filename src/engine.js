@@ -1,7 +1,7 @@
 // לב המערכת: בונה "פניות" משרשורי המייל, מחשב סטטוס, ומבצע פעולות צוות.
 // מצב כל פניה נשמר כתוויות בג׳ימייל (KOH/...), ולכן שורד הפעלה מחדש של השרת.
 const config = require('./config');
-const { categorize, isEnglish } = require('./categorize');
+const { categorize, isEnglish, isPartnership } = require('./categorize');
 const { extractForwardedSender, attachmentList } = require('./mail/parse');
 const attcache = require('./attcache');
 const { splitHistory, bodyKey } = require('./mail/history');
@@ -11,6 +11,8 @@ const bounceInfo = require('./mail/bounce');
 const L = {
   done: 'KOH/done', esc: 'KOH/escalated', ignore: 'KOH/ignore', keep: 'KOH/keep', reopen: 'KOH/reopened', followup: 'KOH/followup', track: 'KOH/track', notEnglish: 'KOH/not-english',
   free: 'KOH/free', assigned: 'KOH/assigned', outSeen: 'KOH/outbound',
+  // הודעה שפוצלה מפניה מאוחדת (העברה מרוכזת מהצוות) – סימון שהסטטוס הישן שלה כבר נוקה
+  split: 'KOH/split',
   // "ראיתי" על מייל שחזר – מוריד את ההודעה מראש המסך; הפניה נשארת בטיפול עד שליחה חוזרת / "טופל"
   bounceSeen: 'KOH/bounce-seen',
   // סווג ע"י AI (ראו ai-worker.js)
@@ -45,6 +47,7 @@ class Engine {
     this.log = [];                 // יומן פעולות שוטף
     this.oldLog = [];              // רשומות ישנות מהארכיון (לסטטיסטיקה ולהיסטוריה)
     this.notes = [];               // הערות פנימיות – לא נשלחות לתורם
+    this.keepIds = new Map();      // מזהה פניה -> uid של הודעה שנשארה, כשנמחקה ההודעה שקבעה את המזהה (שהיומן וההערות לא ייעלמו)
     this.stateLoaded = false;
     this.stateBroken = false;
     this.locks = new Map();
@@ -63,6 +66,7 @@ class Engine {
     }
     if (s && Array.isArray(s.log)) this.log = s.log;
     if (s && Array.isArray(s.notes)) this.notes = s.notes;
+    if (s && Array.isArray(s.keep)) this.keepIds = new Map(s.keep);
     try { this.oldLog = (this.p.loadArchives ? this.p.loadArchives() : []).flatMap(a => a.log || []); } catch (e) { console.error('[archive]', e.message); }
     const seeded = this.users.load(s && s.users);
     this.stateLoaded = true;
@@ -84,7 +88,7 @@ class Engine {
         this.oldLog.push(...chunk);
         this.log = this.log.slice(cut);
       }
-      await this.p.saveState({ v: 2, log: this.log, notes: this.notes, users: this.users.toJSON() });
+      await this.p.saveState({ v: 2, log: this.log, notes: this.notes, users: this.users.toJSON(), keep: [...this.keepIds] });
     });
     this.saveChain = run;
     return run;
@@ -117,6 +121,17 @@ class Engine {
     // (בעבר כולם התאחדו לשרשור אחד ארוך לפי "אותו שולח + אותו נושא", או נכנסו לפניה כאילו הלקוח ענה.)
     const msgs = all.filter(m => !m.bounce);
     const groups = this.mergeGroups(msgs);
+    // פניה שההודעה הראשונה שלה נמחקה – שומרת על המזהה הישן
+    if (this.keepIds.size) {
+      const byUid = new Map();
+      groups.forEach(g => g.msgs.forEach(m => byUid.set(m.uid, g)));
+      for (const [oldId, uid] of this.keepIds) {
+        const g = byUid.get(uid);
+        if (!g || g.kept) continue;
+        g.kept = true; g.id = oldId;
+        if (!g.ids.includes(oldId)) g.ids.push(oldId);
+      }
+    }
     const orphans = this.matchBounces(all.filter(m => m.bounce), groups);
     // מייל חוזר שלא נמצא למה הוא שייך – פניה נפרדת משלו (לא מתאחד עם מיילים חוזרים אחרים)
     for (const b of orphans) groups.push({ id: `b${b.uid}`, ids: [`b${b.uid}`], msgs: [b] });
@@ -130,7 +145,26 @@ class Engine {
     }
     this.cache = new Map(out.map(t => [t.id, t]));
     for (const t of out) this.claimOutbound(t);
+    for (const t of out) this.cleanSplit(t);
     return this.cache;
+  }
+
+  // הודעה שפוצלה מפניה מאוחדת נשאה את התוויות של הפניה הקודמת (מי לקח/ה, הועבר למנהל, קטגוריה...).
+  // בפעם הראשונה – מנקים אותן, כך שהפניה החדשה מתחילה כחדשה בפניות הכלליות ומסווגת מחדש. "טופל"/"התעלם" נשארים.
+  cleanSplit(t) {
+    const ms = t.raw.filter(m => this.splitUids && this.splitUids.has(m.uid) && !m.labels.has(L.split));
+    if (!ms.length) return;
+    this.splitting ||= new Set();
+    if (ms.every(m => this.splitting.has(m.uid))) return;
+    ms.forEach(m => this.splitting.add(m.uid));
+    const drop = new Set([L.esc, L.free, L.assigned, L.reopen, L.ai, L.catManual, L.notEnglish, 'KOH/ai-seen']);
+    const old = [...new Set(ms.flatMap(m => [...m.labels]))].filter(l => drop.has(l) || l.startsWith('KOH/by/') || l.startsWith('KOH/cat/'));
+    const uids = ms.map(m => m.uid);
+    return Promise.resolve()
+      .then(() => this.p.modifyLabels(uids, [L.split], old))
+      .then(() => { this.cache = null; console.log(`[split] פוצלו ${uids.length} הודעות לפניה ${t.id} (${t.fromEmail})`); })
+      .catch(e => console.error('[split] labels', e.message))
+      .finally(() => uids.forEach(u => this.splitting.delete(u)));
   }
 
   // מייל יזום שזה עתה הגיע מהסנכרון: הפניה נרשמת על שם השולחת (ובמעקב, אם ביקשה) – פעם אחת בלבד
@@ -184,6 +218,50 @@ class Engine {
     return orphans;
   }
 
+  // כתובת של הצוות (הדשבורד, help@, מעבירים, הדומיינים של הקרן)
+  isTeam(a) {
+    a = String(a || '').toLowerCase();
+    return !!a && (a === this.me || config.FORWARDERS.includes(a) || config.IMPORT_SENDERS.includes(a)
+      || config.ACCEPT_TO.includes(a) || config.TEAM_DOMAINS.some(d => a.endsWith('@' + d)));
+  }
+
+  // הודעה נכנסת מכתובת של הצוות (למשל המנהלת שמעבירה לדשבורד שרשור שהתכתבה עליו עם הצוות):
+  // מפרקים את השרשור ומוצאים את הלקוח – ההודעה החדשה ביותר בשרשור מכתובת שאינה של הצוות.
+  // מחזיר null אם ההודעה לא מהצוות; אחרת { customer, parts } (parts = הודעות הלקוח הרצופות, מהחדשה לישנה; customer=null אם לא נמצא)
+  forwardOf(m) {
+    if (m._fw !== undefined) return m._fw;
+    m._fw = null;
+    if (this.isOut(m) || m.outbound || !this.isTeam(m.from.address)) return null;
+    const { parts } = splitHistory(m.fullText || [m.body, m.quoted].filter(Boolean).join('\n\n'));
+    const i = parts.findIndex(p => p.address && !this.isTeam(p.address) && p.body);
+    if (i < 0) return (m._fw = { customer: null, parts: [] });
+    const addr = parts[i].address;
+    const run = [];
+    for (let k = i; k < parts.length && parts[k].address === addr; k++) if (parts[k].body) run.push(parts[k]);
+    return (m._fw = { customer: { name: parts[i].name || addr, address: addr }, parts: run });
+  }
+
+  // מה יצוטט בתשובה ללקוח. בפניה שהועברה מהצוות – רק ההודעות של הלקוח (בלי ההתכתבות הפנימית)
+  quoteOf(t) {
+    const li = t.lastIn;
+    if (!li) return { mode: 'none', label: '', blocks: [] };
+    const fw = this.forwardOf(li);
+    if (fw) {
+      if (!fw.parts.length) return { mode: 'none', forwarded: true, label: 'לא זוהתה בשרשור הודעה של הפונה – התשובה תישלח בלי ציטוט', blocks: [] };
+      const p = fw.parts[0], who = p.name || p.address;
+      return {
+        mode: 'customer', forwarded: true,
+        label: (fw.parts.length > 1 ? `${fw.parts.length} ההודעות האחרונות של ${who}` : `ההודעה של ${who}`) + (p.date ? ` מ-${fmtDate(p.date)}` : ''),
+        blocks: fw.parts.map(x => ({ head: (x.date ? `בתאריך ${fmtDate(x.date)}, ` : '') + `${x.name || x.address} כתב/ה:`, text: x.body })),
+      };
+    }
+    return {
+      mode: 'full', forwarded: false,
+      label: `ההודעה של ${li.from.name || li.from.address} מ-${fmtDate(li.date)}` + (li.quoted ? ' (כולל ההתכתבות שמצוטטת בה)' : ''),
+      blocks: [{ head: `בתאריך ${fmtDate(li.date)}, ${li.from.name || li.from.address} כתב/ה:`, text: li.body + (li.quoted ? '\n\n' + li.quoted : ''), plain: li.body }],
+    };
+  }
+
   // מי הצד השני בשיחה (לאיחוד לפי נושא): בהודעה נכנסת – השולח, ביוצאת – הנמען
   partyOf(m) {
     const skip = a => !a || a === this.me || config.ACCEPT_TO.includes(a) || config.FORWARDERS.includes(a);
@@ -192,20 +270,71 @@ class Engine {
     return skip(a) ? null : a;
   }
 
+  // הצד השני לצורך איחוד: בהודעה שהועברה מהצוות – הלקוח שבתוך השרשור (לא מי שהעביר/ה)
+  mergeParty(m) {
+    const fw = this.forwardOf(m);
+    return (fw && fw.customer && fw.customer.address) || this.partyOf(m);
+  }
+
+  // פיצול העברות מרוכזות: כשחבר/ת צוות מעבירים לדשבורד כמה פניות של לקוחות שונים (למשל תשובות שונות לאותו מייל תפוצה),
+  // Gmail מצרף את כולן לשרשור אחד. כאן כל העברה של לקוח אחר מקבלת מזהה משלה (= פניה נפרדת).
+  // הלקוח של השרשור = הצד השני של ההודעה הראשונה בו. גם הודעת צוות בלי לקוח, מאותו שולח שהעבירה פניות שפוצלו, מופרדת.
+  // הודעה שעונה (In-Reply-To/References) להודעה שפוצלה, לאותו לקוח – מצטרפת אליה (תשובת הדשבורד, תגובת הלקוח).
+  splitForwards(msgs) {
+    const byThread = new Map();
+    for (const m of msgs) if (m.threadId) {
+      const k = String(m.threadId);
+      if (!byThread.has(k)) byThread.set(k, []);
+      byThread.get(k).push(m);
+    }
+    const out = new Map();
+    for (const list of byThread.values()) {
+      if (list.length < 2 || !list.some(m => this.forwardOf(m))) continue;
+      list.sort((a, b) => a.date.localeCompare(b.date) || a.uid - b.uid);
+      const anchor = list.map(m => this.mergeParty(m)).find(Boolean);
+      if (!anchor) continue;
+      const byMid = new Map(), splitFrom = new Set();
+      for (const m of list) {
+        const fw = this.forwardOf(m), party = this.mergeParty(m);
+        let tid = null;
+        if (fw && fw.customer && party !== anchor) { tid = `u${m.uid}`; splitFrom.add(m.from.address); }
+        else if (!fw || fw.customer) {
+          for (const ref of [m.inReplyTo, ...(m.references || [])]) {
+            const o = ref && byMid.get(ref);
+            if (o && party && o.party === party) { tid = o.tid; break; }
+          }
+        }
+        if (tid) out.set(m.uid, tid);
+        if (m.messageId && tid) byMid.set(m.messageId, { tid, party });
+      }
+      // הודעת צוות בלי לקוח (למשל "פנייתכם בטיפול") מאותו שולח שהעביר/ה את הפניות – לא נשארת אצל הלקוח הראשון
+      for (const m of list) {
+        const fw = this.forwardOf(m);
+        if (fw && !fw.customer && splitFrom.has(m.from.address) && !out.has(m.uid)) out.set(m.uid, `u${m.uid}`);
+      }
+    }
+    return out;
+  }
+
   mergeGroups(msgs) {
-    const tidOf = m => m.threadId ? String(m.threadId) : `u${m.uid}`;
+    const split = this.splitForwards(msgs);
+    this.splitUids = new Set([...split].filter(([uid, tid]) => tid === `u${uid}`).map(([uid]) => uid));
+    const tidOf = m => split.get(m.uid) || (m.threadId ? String(m.threadId) : `u${m.uid}`);
+    const isSplit = m => split.has(m.uid);
     const parent = new Map();
     const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
     const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent.set(b, a); };
     for (const m of msgs) parent.set(tidOf(m), tidOf(m));
 
-    // 1. לפי כותרות התשובה
+    // 1. לפי כותרות התשובה (בלי לחבר בחזרה הודעה שפוצלה לפניה של לקוח אחר)
     const byMid = new Map();
-    for (const m of msgs) if (m.messageId) byMid.set(m.messageId, tidOf(m));
+    for (const m of msgs) if (m.messageId) byMid.set(m.messageId, m);
     for (const m of msgs) {
       for (const ref of [m.inReplyTo, ...(m.references || [])]) {
-        const other = ref && byMid.get(ref);
-        if (other) union(tidOf(m), other);
+        const o = ref && byMid.get(ref);
+        if (!o) continue;
+        if ((isSplit(m) || isSplit(o)) && this.mergeParty(m) !== this.mergeParty(o)) continue;
+        union(tidOf(m), tidOf(o));
       }
     }
 
@@ -214,7 +343,7 @@ class Engine {
     const lastByKey = new Map();
     const sorted = [...msgs].sort((a, b) => a.date.localeCompare(b.date));
     for (const m of sorted) {
-      const party = this.partyOf(m);
+      const party = this.mergeParty(m);
       const subj = baseSubject(m.subject).toLowerCase().replace(/\s+/g, ' ');
       if (!party || subj.length < 2 || subj === '(ללא נושא)') continue;
       const key = `${party}|${subj}`, prev = lastByKey.get(key), t = Date.parse(m.date);
@@ -255,9 +384,11 @@ class Engine {
 
     // פונה: אם הגיע Fwd ידני מכתובת מעבירה – ננסה לחלץ את השולח המקורי
     const senderOf = m => {
+      const fw = this.forwardOf(m);
+      if (fw && fw.customer) return fw.customer;
       if (config.FORWARDERS.includes(m.from.address) && m.fullText) {
         const orig = extractForwardedSender(m.fullText);
-        if (orig && orig.address !== m.from.address) return orig;
+        if (orig && orig.address !== m.from.address && !this.isTeam(orig.address)) return orig;
       }
       return m.replyTo && m.replyTo.address && !config.FORWARDERS.includes(m.replyTo.address)
         ? { name: m.from.name || m.replyTo.name, address: m.replyTo.address } : m.from;
@@ -335,7 +466,10 @@ class Engine {
     // הודעות מערכת (Synchroline, MailAdmin, Charidy Support…) – ישר לקטגוריה "הודעות מערכת"
     const fromSystem = isSystemSender(customer) || isSystemSender(first.from);
     // KOH/ai בלי קטגוריה = ה-AI סיווג "כללי". בלי סימון (AI כבוי / עוד לא סווג / נכשל) – לפי מילות מפתח.
-    let categories = manualCats.length ? manualCats
+    // מענה למייל "שטר השותפות" – תמיד "שטר שותפות" (גם אם ה-AI סיווג אחרת קודם), אלא אם הצוות שינה ידנית
+    const partnership = !labels.has(L.catManual) && msgs.some(m => isPartnership(m.subject));
+    let categories = partnership ? ['partnership']
+      : manualCats.length ? manualCats
       : fromSystem || first.bounce ? ['system']
       : labels.has(L.ai) ? ['general']
       : categorize(first.subject + ' ' + incoming.map(m => m.body).join(' '));
@@ -344,10 +478,13 @@ class Engine {
       categories = [...categories.filter(k => k !== 'general'), 'english'];
     }
 
+    // הודעה שחבר/ת צוות העבירו לדשבורד (לא דרך help@) – הבועה מציגה את מי שהעביר/ה, לא את הלקוח
+    const teamFwd = m => !!this.forwardOf(m) && !config.FORWARDERS.includes(m.from.address);
     const view = m => ({
       id: m.uid, direction: this.isOut(m) ? 'out' : 'in',
-      name: this.isOut(m) ? config.FROM_NAME : senderOf(m).name || senderOf(m).address,
-      email: this.isOut(m) ? null : senderOf(m).address,
+      name: this.isOut(m) ? config.FROM_NAME : teamFwd(m) ? (m.from.name || m.from.address) : senderOf(m).name || senderOf(m).address,
+      email: this.isOut(m) ? null : teamFwd(m) ? m.from.address : senderOf(m).address,
+      forwarded: teamFwd(m) || undefined,
       author: this.isOut(m) ? (m.author ? this.userName(m.author) : null) : null,
       authorKey: this.isOut(m) ? m.author || null : null,
       to: this.isOut(m) ? ((m.to || []).filter(a => a !== this.me).join(', ') || null) : null,
@@ -375,10 +512,12 @@ class Engine {
       status, mgr, assignee, returned, waiting, assigned, tracking, fromTracking, trackDefault, categories,
       bounced: bounced ? { to: bounced.to, reason: bounced.reason, at: bounced.at, seen: last.labels.has(L.bounceSeen) } : null,
       bounceOrphan: !!(first.bounce && !incoming.some(m => !m.bounce)),
+      hadBounce: bounces.length > 0,
       // מייל שחזר – הפניה עולה לראש הרשימה לפי זמן החזרה
       lastIncoming: bounced && bounced.at > lastIn.date ? bounced.at : lastIn.date,
       lastActivity: pend.length ? pend[pend.length - 1].date : last.date,
       uids: msgs.map(m => m.uid),
+      bounceUids: bounces.map(b => b.msg.uid),   // מיילים חוזרים ששייכים לפניה (במחיקת פניה – נמחקים איתה)
       lastUid: last.uid,
       lastIn,
       messages: [...messages, ...pend],
@@ -388,8 +527,7 @@ class Engine {
 
   // פירוק הציטוטים להודעות נפרדות, בלי כפילויות מול ההודעות האמיתיות (לפי כיוון + זמן, או תוכן זהה)
   reconstruct(msgs, shown, customer) {
-    const own = a => !!a && (a === this.me || config.FORWARDERS.includes(a) || config.IMPORT_SENDERS.includes(a)
-      || config.ACCEPT_TO.includes(a) || config.TEAM_DOMAINS.some(d => a.endsWith('@' + d)));
+    const own = a => this.isTeam(a);
     const ownName = n => !!n && (n === config.FROM_NAME || /koh|help|עולם התורה/i.test(n));
     const known = shown.map(v => ({ dir: v.direction, t: Date.parse(v.date), key: bodyKey(v.body) }));
     const same = (a, b) => a.dir === b.dir && (
@@ -470,6 +608,10 @@ class Engine {
       ...this.summaryFor(t, user),
       messages: t.messages,
       replyTo: t.replyTarget.address,
+      replyToTeam: this.isTeam(t.replyTarget.address),
+      quote: (({ mode, forwarded, label, blocks }) => ({
+        mode, forwarded, label, preview: blocks.map(b => b.head + '\n' + b.text).join('\n\n').slice(0, 4000),
+      }))(this.quoteOf(t)),
       trackDefault: t.trackDefault,
       readOnly: !this.canEdit(t, user),
       events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text })),
@@ -659,7 +801,7 @@ class Engine {
         await this.p.modifyLabels([t.lastUid], this.isOut(last) ? [] : [L.done], [L.reopen, L.followup]);
         this.addLog(id, user, 'release', 'ביטל/ה תגובה נוספת');
       } else if (t.status === 'escalated') {
-        await this.p.modifyLabels(t.uids, [], this.byLabels());
+        await this.p.modifyLabels(t.uids, [], [...this.byLabels(), L.assigned]);
         this.addLog(id, user, 'release', 'שחרר/ה (נשארת בתיקיית המנהל)');
       } else {
         await this.p.modifyLabels(t.uids, [L.free], [...this.byLabels(), L.assigned]);
@@ -684,6 +826,71 @@ class Engine {
       this.addLog(id, user, 'handled', t.status === 'escalated' ? `${what} (הוסרה מתיקיית המנהל)` : what);
       return this.refresh(id, user);
     });
+  }
+
+  // ---------- תיקון חד-פעמי: בעלות שגויה מאיחוד ההודעות החוזרות (לפני 16.11) ----------
+  // עד התיקון, כל ההודעות החוזרות התאחדו לפניה אחת, וגררו איתן (דרך השרשור של Gmail) את המיילים המקוריים שחזרו.
+  // מי שלקח/סימן את הפניה הזו קיבל/ה תווית KOH/by על כל המיילים, ותוויות הבעלים הקודמות נמחקו.
+  // כאן מאתרים פניות שחזר בהן מייל, שרשומות על מי שלא שלח/ה את המייל האחרון ולא פעל/ה בפניה מאז
+  // (לא לקח/ה, לא סימן/ה, לא הועברה אליו/ה) – ומסירים את תווית הבעלים.
+  // הבעלות חוזרת אוטומטית למי ששלח/ה את המייל האחרון (גם כשכמה מזכירות ענו בפניה).
+  ownerFixCandidates(debug = false) {
+    const out = [], skipped = [];
+    for (const t of this.threads().values()) {
+      if (!t.hadBounce) continue;
+      const labels = new Set(t.raw.flatMap(m => [...m.labels]));
+      const owners = this.allKeys().filter(k => labels.has(L.by(k)));
+      const outs = t.raw.filter(m => this.isOut(m) && m.author);
+      const authors = outs.map(m => m.author), lastAuthor = authors[authors.length - 1];
+      const ids = new Set(t.ids);
+      const since = outs.length ? Date.parse(outs[outs.length - 1].date) - 60e3 : 0;
+      const recent = [...this.oldLog, ...this.log].filter(e => ids.has(e.t) && Date.parse(e.at) >= since);
+      const skip = why => { if (debug && t.assignee && t.assignee !== lastAuthor) skipped.push({ id: t.id, customer: t.fromEmail, subject: t.subject, assignee: t.assignee, lastAuthor, owners, assignedLabel: labels.has(L.assigned), free: labels.has(L.free), why, ids: t.ids, recent: recent.map(e => `${e.at} ${e.user} ${e.action} ${e.t}`) }); };
+      if (!owners.length) { skip('no-owner-label'); continue; }
+      if (!outs.length) { skip('no-authored-out'); continue; }
+      // העברה במכוון לפניה הזו עצמה (לא דרך פניה מאוחדת אחרת) מאז המייל האחרון – לא נוגעים.
+      // סימון "הועבר אליך" בלי רישום כזה ביומן של הפניה = הגיע מהעברה של הפניה המאוחדת (16.11) – לא נחשב.
+      const handedOver = recent.some(e => e.action === 'assign' || e.action === 'push');
+      // בעלות אמיתית = לקח/ה, ענה/תה או שלח/ה מייל. "טופל" שסומן אחרי שהפניה הגיעה בטעות – לא נחשב.
+      const owns = k => recent.some(e => e.user === k && ['take', 'reply', 'compose', 'escalate'].includes(e.action));
+      const wrong = owners.filter(k => k !== lastAuthor && !handedOver && !owns(k));
+      if (!wrong.length || wrong.length !== owners.length) { skip(handedOver ? 'handed-over' : 'owner-acted-or-mixed'); continue; }
+      const to = [...authors].reverse().find(k => this.users.isActive(k)) || null;
+      out.push({ id: t.id, subject: t.subject, customer: t.fromEmail, status: t.status, from: owners.map(k => this.userName(k)).join(', '), to: to ? this.userName(to) : '(כללי – אין שולח/ת פעיל/ה)', lastSent: outs[outs.length - 1].date });
+    }
+    out.sort((a, b) => b.lastSent.localeCompare(a.lastSent));
+    return debug ? { items: out, skipped } : out;
+  }
+
+  // אבחון: ממה מורכבת פניה מאוחדת ולמה ההודעות שלה התאחדו
+  threadDebug(id) {
+    const t = this.get(id);
+    const tidOf = m => m.threadId ? String(m.threadId) : `u${m.uid}`;
+    const byMid = new Map(t.raw.map(m => [m.messageId, m]));
+    return {
+      id: t.id, subject: t.subject, assignee: t.assignee, status: t.status, threads: t.ids.length, messages: t.raw.length,
+      items: t.raw.map(m => ({
+        uid: m.uid, gmailThread: tidOf(m), date: m.date, out: this.isOut(m), author: m.author || null, outbound: m.outbound || null,
+        from: m.from.address, to: (m.to || []).slice(0, 3), subject: m.subject,
+        key: `${this.partyOf(m)}|${baseSubject(m.subject).toLowerCase().replace(/\s+/g, ' ')}`,
+        refsInGroup: [m.inReplyTo, ...(m.references || [])].filter(r => r && byMid.has(r) && byMid.get(r) !== m).map(r => byMid.get(r).uid),
+        koh: [...m.labels].filter(l => l.startsWith('KOH/')),
+      })),
+    };
+  }
+
+  async applyOwnerFix(user) {
+    const list = this.ownerFixCandidates();
+    for (const c of list) {
+      await this.locked(c.id, async () => {
+        const t = this.get(c.id);
+        await this.p.modifyLabels(t.uids, [], this.byLabels());
+        this.addLog(c.id, user, 'owner-fix', `תיקון שיוך: הפניה הייתה רשומה בטעות על ${c.from} (איחוד הודעות חוזרות לפני 16.11) – חזרה ל${c.to}`);
+      });
+    }
+    this.cache = null;
+    await this.saveStateNow();
+    return { fixed: list.length, items: list };
   }
 
   // "ראיתי" על מייל שחזר: ההודעה יורדת מראש המסך (גם אצל המנהל), הפניה נשארת בטיפול
@@ -777,7 +984,7 @@ class Engine {
   // מענה ללקוח באותה שרשרת מייל
   // toAddress – רק אם המשתמש/ת שינה את הנמען; ריק = הפונה (שולח ההודעה האחרונה)
   // track = true → אחרי השליחה הפניה ב"טופלו – במעקב"; אחרת "טופלו – הושלם" (ברירת מחדל)
-  reply(id, user, body, files, toAddress, track = false) {
+  reply(id, user, body, files, toAddress, track = false, withQuote = null) {
     return this.locked(id, async () => {
       const t = this.getEdit(id, user);
       if (!['in_progress', 'escalated'].includes(t.status) || t.assignee !== user.key) throw new AppError(403, 'כדי לענות צריך קודם ללחוץ "אני מטפל/ת בזה"');
@@ -794,14 +1001,21 @@ class Engine {
         : list.map(a => (a.toLowerCase() === def ? { name: t.replyTarget.name || '', address: t.replyTarget.address } : { name: '', address: a }));
       const toText = to.map(x => x.address).join(', ');
       const li = t.lastIn;
-      const subject = /^re\s*:/i.test(li.subject) ? li.subject : 'Re: ' + baseSubject(li.subject);
-      const quoteHead = `בתאריך ${fmtDate(li.date)}, ${li.from.name || li.from.address} כתב/ה:`;
-      const html = `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;text-align:right">${esc(body).replace(/\n/g, '<br>')}</div>${signature.html()}
-<br><div dir="rtl" style="font-family:Arial,sans-serif;font-size:13px;color:#555;text-align:right">${esc(quoteHead)}</div>
-<blockquote dir="rtl" style="margin:0 8px 0 0;padding:0 10px 0 0;border-right:2px solid #ccc;color:#555;font-family:Arial,sans-serif;font-size:13px;text-align:right">${esc(li.body + (li.quoted ? '\n\n' + li.quoted : '')).replace(/\n/g, '<br>')}</blockquote>`;
-      const text = `${body}\n\n${quoteHead}\n${(li.body || '').split('\n').map(l => '> ' + l).join('\n')}`;
+      const q = this.quoteOf(t);
+      // פניה שהועברה מהצוות: הנושא בלי "FW:"/"RE:" המצטברים של ההתכתבות הפנימית
+      const subject = q.forwarded ? 'Re: ' + baseSubject(li.subject) : /^re\s*:/i.test(li.subject) ? li.subject : 'Re: ' + baseSubject(li.subject);
+      // ברירת המחדל: בלי ציטוט. מצרפים רק כשביקשו (withQuote=true). בפניה שהועברה מהצוות – רק ההודעות של הלקוח
+      const noQuote = withQuote !== true;
+      const blocks = noQuote ? [] : q.blocks;
+      const qStyle = 'font-family:Arial,sans-serif;font-size:13px;color:#555;text-align:right';
+      const html = `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;text-align:right">${esc(body).replace(/\n/g, '<br>')}</div>${signature.html()}`
+        + blocks.map(b => `
+<br><div dir="rtl" style="${qStyle}">${esc(b.head)}</div>
+<blockquote dir="rtl" style="margin:0 8px 0 0;padding:0 10px 0 0;border-right:2px solid #ccc;${qStyle}">${esc(b.text).replace(/\n/g, '<br>')}</blockquote>`).join('');
+      const text = body + blocks.map(b => `\n\n${b.head}\n${(b.plain ?? b.text ?? '').split('\n').map(l => '> ' + l).join('\n')}`).join('');
       const references = [...(li.references || []), li.messageId].filter(Boolean);
 
+      const t0 = Date.now();
       const messageId = await this.p.send({
         to,
         subject, text, html,
@@ -810,6 +1024,7 @@ class Engine {
         headers: { 'X-KOH-Author': user.key },
         attachments: [...files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.type })), ...signature.attachment()],
       });
+      const tSent = Date.now();
 
       const pend = this.pending.get(t.id) || [];
       pend.push({
@@ -820,11 +1035,18 @@ class Engine {
       this.pending.set(t.id, pend);
       // המייל כבר נשלח – גם אם עדכון התוויות נכשל, לא מחזירים שגיאה (אחרת ישלחו שוב).
       // הבעלות (KOH/by) נשארת – תגובה חוזרת של הלקוח תגיע לאותו חבר צוות.
+      // לא מחכים לג'ימייל: התוויות מתעדכנות בדשבורד מיד, והפקודה לג'ימייל ממשיכה ברקע
+      // (לפעמים היא מחכה בתור מאחורי סנכרון של כל התיבה – זו הייתה ההמתנה הארוכה אחרי "שליחה").
       const tr = track && t.status !== 'escalated';
-      await this.p.modifyLabels(t.uids, tr ? [L.track] : [], [L.reopen, L.followup, L.assigned, ...(tr ? [] : [L.track])]).catch(e => console.error('[reply] labels', e.message));
+      this.p.modifyLabels(t.uids, tr ? [L.track] : [], [L.reopen, L.followup, L.assigned, ...(tr ? [] : [L.track])])
+        .catch(e => { this.cache = null; console.error('[reply] labels', e.message); });
       this.ackPushes(t, user);
-      this.addLog(id, user, 'reply', (same ? `השיב/ה ל-${toText}` : `השיב/ה ל-${toText} (נמענים שונים מברירת המחדל – הפונה ${t.replyTarget.address})`) + (tr ? ' · טופלו – במעקב' : ''));
-      return this.refresh(id, user);
+      this.addLog(id, user, 'reply', (same ? `השיב/ה ל-${toText}` : `השיב/ה ל-${toText} (נמענים שונים מברירת המחדל – הפונה ${t.replyTarget.address})`) + (noQuote ? ' · בלי ציטוט' : q.forwarded && blocks.length ? ' · ציטוט: רק הודעת הפונה' : '') + (tr ? ' · טופלו – במעקב' : ''));
+      const tRef = Date.now();
+      const res = this.refresh(id, user);
+      const done = Date.now();
+      console.log(`[timing] reply ${t.id}: שליחה ${tSent - t0}ms, רענון ${done - tRef}ms, סה"כ בשרת ${done - t0}ms (קבצים: ${files.length})`);
+      return res;
     });
   }
 
@@ -848,20 +1070,26 @@ class Engine {
     const toList = list.map((a, i) => ({ name: i === 0 ? name : '', address: a }));
     const html = `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;text-align:right">${esc(body).replace(/\n/g, '<br>')}</div>${signature.html()}`;
 
+    const t0 = Date.now();
     const messageId = await this.p.send({
       to: toList, subject, text: body, html,
       headers: { 'X-KOH-Author': user.key, 'X-KOH-Outbound': track ? 'track' : 'done' },
       attachments: [...files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.type })), ...signature.attachment()],
     });
     const toText = list.join(', ');
+    const tSent = Date.now();
 
-    // מחכים שהמייל יופיע בתיבה (כמה שניות), כדי לפתוח את הפניה החדשה
+    // מחכים שהמייל יופיע בתיבה (כמה שניות), כדי לפתוח את הפניה החדשה.
+    // בודקים ישירות ברשימת ההודעות (מהיר); את כל הפניות בונים מחדש רק כשהמייל הגיע.
     let t = null;
     for (let i = 0; i < 24 && !t; i++) {
-      this.cache = null;
-      t = [...this.threads().values()].find(x => x.raw.some(m => m.messageId === messageId));
+      if ([...this.p.messages.values()].some(m => m.messageId === messageId)) {
+        this.cache = null;
+        t = [...this.threads().values()].find(x => x.raw.some(m => m.messageId === messageId)) || null;
+      }
       if (!t) await new Promise(r => setTimeout(r, 500));
     }
+    console.log(`[timing] compose: שליחה ${tSent - t0}ms, המתנה להופעה בתיבה ${Date.now() - tSent}ms${t ? '' : ' (לא הופיע)'}`);
     this.addLog(t ? t.id : null, user, 'compose', `שלח/ה מייל חדש ל-${toText}` + (track ? ' · טופלו – במעקב' : ''));
     if (!t) return { sent: true, id: null };
     await this.claimOutbound(t);
@@ -937,6 +1165,66 @@ class Engine {
       this.saveStateSoon();
       return this.refresh(id, user);
     });
+  }
+
+  // מחיקת הודעה אחת מהפניה – עוברת לאשפה של ג'ימייל ולא נשמרת בדשבורד.
+  // ההודעה יורדת מהדשבורד מיד; התור של הפניה משתחרר לפני שג'ימייל מאשר, כדי שפעולות אחרות לא יחכו.
+  async deleteMessage(id, uid, user) {
+    uid = Number(uid);
+    // עטוף באובייקט – אחרת await על התור היה מחכה גם לג'ימייל, והפניה הייתה נעולה עד האישור
+    const { job } = await this.locked(id, async () => {
+      const t = this.getEdit(id, user);
+      if (!this.isManager(user) && t.status !== 'new' && t.assignee !== user.key) throw new AppError(403, 'אפשר למחוק הודעות רק בפניה שאצלך');
+      const m = t.raw.find(x => x.uid === uid);
+      if (!m) throw new AppError(404, 'ההודעה לא נמצאה (ייתכן שכבר נמחקה)');
+      // אם זו ההודעה שקבעה את מזהה הפניה – ממשיכים עם אותו מזהה דרך הודעה שנשארה
+      const rest = t.raw.filter(x => x.uid !== uid);
+      const tid = x => (x.threadId ? String(x.threadId) : `u${x.uid}`);
+      if (rest.length && !rest.some(x => tid(x) === t.id || this.keepIds.get(t.id) === x.uid)) {
+        this.keepIds.set(t.id, (rest.find(x => !x.imported) || rest[0]).uid);
+      }
+      const who = this.isOut(m) ? 'תשובה של הצוות' : 'הודעה של הפונה';
+      const job = this.p.trashMessages([uid]);
+      this.cache = null;
+      this.addLog(t.id, user, 'delete-msg', `מחק/ה ${who} (נשלחה ${fmtDate(m.date)})`);
+      return { job };
+    });
+    try { await job; }
+    catch (e) {
+      this.cache = null;
+      console.error('[delete-msg]', uid, e.message);
+      throw new AppError(502, 'המחיקה לא הצליחה, וההודעה הוחזרה לפניה. נסו שוב בעוד רגע.');
+    }
+    this.saveStateSoon();
+    const all = this.threads();
+    const t = all.get(id) || all.get(this.alias && this.alias.get(String(id)));
+    if (!t) return { id, removed: true };
+    return this.canSee(t, user) ? this.detail(t, user) : { id: t.id, hidden: true, status: t.status };
+  }
+
+  // מחיקת הפניה כולה – כל ההודעות (כולל מיילים חוזרים ששייכים לה) עוברות לאשפה של ג'ימייל.
+  // הפניה יורדת מהדשבורד מיד, וההערות שלה נמחקות. ביומן נשארת שורה אחת (מי מחק ומתי) – בלי תוכן.
+  async deleteThread(id, user) {
+    const { job, t } = await this.locked(id, async () => {
+      const t = this.getEdit(id, user);
+      if (!this.isManager(user) && t.status !== 'new' && t.assignee !== user.key) throw new AppError(403, 'אפשר למחוק רק פניה שאצלך');
+      const uids = [...new Set([...t.uids, ...(t.bounceUids || [])])];
+      const job = this.p.trashMessages(uids);
+      this.cache = null;
+      this.addLog(t.id, user, 'delete-thread', `מחק/ה את הפניה של ${t.fromEmail || t.fromName} (${t.uids.length} הודעות)`);
+      return { job, t };
+    });
+    try { await job; }
+    catch (e) {
+      this.cache = null;
+      console.error('[delete-thread]', id, e.message);
+      throw new AppError(502, 'מחיקת הפניה לא הצליחה, והיא הוחזרה לרשימה. נסו שוב בעוד רגע.');
+    }
+    const before = this.notes.length;
+    this.notes = this.notes.filter(n => !t.ids.includes(n.t));
+    t.ids.forEach(x => { this.pending.delete(x); this.keepIds.delete(x); });
+    if (this.notes.length !== before) this.saveStateSoon();
+    return { id: t.id, removed: true };
   }
 
   // ---------- הקפצת הודעה מהמנהל למזכירה (או למנהל אחר) ----------

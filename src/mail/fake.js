@@ -68,6 +68,20 @@ class FakeProvider extends EventEmitter {
     for (const uid of uids) { const r = this.messages.get(uid); if (!r) continue; add.forEach(l => r.labels.add(l)); remove.forEach(l => r.labels.delete(l)); }
   }
 
+  // כמו ב-Gmail: ההודעה יורדת מיד, "האשפה" מאשרת אחר כך. FAKE_TRASH_DELAY / FAKE_TRASH_FAIL לבדיקות
+  trashMessages(uids) {
+    const removed = uids.filter(u => this.messages.has(u)).map(u => [u, this.messages.get(u)]);
+    removed.forEach(([u]) => this.messages.delete(u));
+    if (!removed.length) return Promise.resolve();
+    this.emit('change');
+    return (async () => {
+      if (process.env.FAKE_TRASH_DELAY) await new Promise(r => setTimeout(r, +process.env.FAKE_TRASH_DELAY));
+      if (process.env.FAKE_TRASH_FAIL) throw new Error('ג׳ימייל לא אישר את המחיקה (בדיקה)');
+      (this.trash ||= new Map());
+      removed.forEach(([u, r]) => this.trash.set(u, r));
+    })().catch(e => { removed.forEach(([u, r]) => this.messages.set(u, r)); this.emit('change'); throw e; });
+  }
+
   async send(mail) {
     // לבדיקות: FAKE_SEND_DELAY=ms מדמה שליחה איטית, FAKE_SEND_FAIL=1 מדמה חסימת שליחה
     if (process.env.FAKE_SEND_DELAY) await new Promise(r => setTimeout(r, +process.env.FAKE_SEND_DELAY));

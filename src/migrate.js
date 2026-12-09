@@ -35,12 +35,16 @@ async function index(c, box, readOnly = false) {
     uid: true, labels: true, flags: true, threadId: true, internalDate: true, size: true, envelope: true,
     headers: ['x-koh-import', 'x-koh-system', MIG],
   }, { uid: true })) {
+    const labels = new Set(m.labels || []);
+    // כמו ב-parse.js: כותרות X-KOH-* נחשבות רק עם התווית שהשרת שם (כל שולח יכול להוסיף כותרת)
     out.push({
       uid: m.uid, size: m.size || 0, threadId: m.threadId ? String(m.threadId) : null,
-      labels: new Set(m.labels || []), flags: new Set(m.flags || []),
+      labels, flags: new Set(m.flags || []),
       date: m.internalDate ? new Date(m.internalDate) : null,
       messageId: (m.envelope && m.envelope.messageId) || null,
-      importTag: hdr(m.headers, 'x-koh-import'), system: hdr(m.headers, 'x-koh-system'), mig: hdr(m.headers, MIG),
+      importTag: labels.has('KOH/import') ? hdr(m.headers, 'x-koh-import') : null,
+      system: labels.has(STATE_BOX) ? hdr(m.headers, 'x-koh-system') : null,
+      mig: hdr(m.headers, MIG),
     });
   }
   return out;

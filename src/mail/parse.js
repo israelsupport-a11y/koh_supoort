@@ -78,6 +78,25 @@ const addr = a => (a && a.value && a.value[0]) ? { name: a.value[0].name || a.va
 // גם תמונת החתימה של הדשבורד (signature.js) לא מוצגת כקובץ.
 const fileParts = p => (p.attachments || []).filter(a => !(a.related && a.contentDisposition !== 'attachment' && (a.size || 0) < 4096) && !isSignature(a));
 
+// כותרות X-KOH-* נכתבות רק ע"י הדשבורד – אבל כל שולח יכול להוסיף אותן למייל שהוא שולח לתיבה.
+// לכן מאמינים להן רק כשתווית בג'ימייל מוכיחה שההודעה נכתבה ע"י השרת (תוויות קובע רק מי שמחובר לתיבה):
+//   X-KOH-System / X-KOH-Note – רק עם התווית KOH-System (מצב, ארכיון, קבצים של הערות)
+//   X-KOH-Import             – רק עם התווית KOH/import (הודעות שהייבוא עצמו שמר)
+//   X-KOH-Author / Outbound  – רק בהודעה שנשלחה מהתיבה (\Sent)
+// בלי זה, מייל מבחוץ עם X-KOH-System: state היה יכול להחליף את רשימת המשתמשים והסיסמאות.
+const SYSTEM_LABEL = 'KOH-System';
+const IMPORT_LABEL = 'KOH/import';
+function trustedHeaders(h, labels) {
+  const sys = labels.has(SYSTEM_LABEL), sent = labels.has('\\Sent');
+  return {
+    system: sys ? h('x-koh-system') : null,
+    note: sys ? h('x-koh-note') : null,
+    imported: labels.has(IMPORT_LABEL) && !!h('x-koh-import'),
+    author: sent ? h('x-koh-author') : null,
+    outbound: sent ? h('x-koh-outbound') : null,
+  };
+}
+
 async function parseRaw(raw, meta = {}) {
   const p = await simpleParser(raw, { skipImageLinks: true, skipTextToHtml: true });
   let text = p.text || '';
@@ -85,12 +104,14 @@ async function parseRaw(raw, meta = {}) {
   const { body, quoted } = splitQuoted(text);
   const refs = p.references ? (Array.isArray(p.references) ? p.references : [p.references]) : [];
   const h = k => { const v = p.headers.get(k); return v == null ? null : String(v); };
+  const labels = new Set(meta.labels || []);
+  const koh = trustedHeaders(h, labels);
   // מייל חוזר (הודעת אי-מסירה) – משויך אחר כך למייל המקורי שנשלח מהדשבורד
-  const b = h('x-koh-system') ? null : bounce.detect(p, text);
+  const b = koh.system ? null : bounce.detect(p, text);
   return {
     uid: meta.uid,
     threadId: meta.threadId ? String(meta.threadId) : null,
-    labels: new Set(meta.labels || []),
+    labels,
     date: (p.date || meta.internalDate || new Date()).toISOString(),
     messageId: p.messageId || null,
     inReplyTo: p.inReplyTo || null,
@@ -101,12 +122,14 @@ async function parseRaw(raw, meta = {}) {
     subject: p.subject || '(ללא נושא)',
     body, quoted, fullText: text,
     route: [h('return-path'), h('x-forwarded-for'), h('x-forwarded-to'), h('x-original-to'), h('delivered-to')].filter(Boolean).join(' ').toLowerCase(),
-    author: h('x-koh-author'),
-    system: h('x-koh-system'),
-    note: h('x-koh-note'),
-    imported: !!h('x-koh-import'),
+    author: koh.author,
+    system: koh.system,
+    // טוען/ת שהיא הודעת מצב, אבל בלי התווית – לא נטענת (ראו gmail.loadState)
+    claimsState: !koh.system && h('x-koh-system') === 'state',
+    note: koh.note,
+    imported: koh.imported,
     // מייל חדש שנשלח יזום מהדשבורד ('done' / 'track') + שם הנמען (לתצוגה כ"פונה")
-    outbound: h('x-koh-outbound'),
+    outbound: koh.outbound,
     toName: p.to && [].concat(p.to)[0] && [].concat(p.to)[0].value[0] ? [].concat(p.to)[0].value[0].name || '' : '',
     bounce: b,
     attachments: b ? [] : fileParts(p).map((a, i) => ({
