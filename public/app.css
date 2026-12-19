@@ -97,7 +97,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .login-user:hover { border-color: var(--c); transform: translateY(-1px); box-shadow: 0 8px 24px color-mix(in srgb, var(--c) 30%, transparent); }
 #login-step2 { display: grid; gap: 12px; }
 .login-who { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
-#login-pass { padding: 13px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg-2); font-size: 16px; text-align: center; }
+#login-form { display: grid; gap: 14px; margin-top: 22px; text-align: start; }
+.login-field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+#login-email { padding: 13px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg-2); color: inherit; font-size: 16px; text-align: left; }
+#login-email:focus { outline: none; border-color: var(--coral); box-shadow: 0 0 0 4px rgba(255,122,69,.18); }
+#login-form .btn { margin-top: 4px; }
+.login-err:empty { min-height: 0; }
+.login-help { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+.lnk.warn-t { color: var(--red); }
+#login-pass { color: inherit; padding: 13px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg-2); font-size: 16px; text-align: left; }
 #login-pass:focus { outline: none; border-color: var(--coral); box-shadow: 0 0 0 4px rgba(255,122,69,.18); }
 .login-err { color: var(--red); min-height: 20px; font-size: 14px; }
 
@@ -1009,8 +1017,8 @@ body { background: var(--bg); font-size: 15.5px; line-height: 1.5; -webkit-font-
 .login-q { margin: 22px 0 12px; font-weight: 500; color: var(--muted); font-size: 14.5px; }
 .login-user { border-radius: 10px; border: 1px solid var(--line); background: transparent; font-weight: 600; transition: border-color .15s, background .15s; }
 .login-user:hover { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: var(--hover); transform: none; box-shadow: none; }
-#login-pass { border-radius: 10px; border: 1px solid var(--line); }
-#login-pass:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-bg); }
+#login-pass, #login-email { border-radius: 10px; border: 1px solid var(--line); }
+#login-pass:focus, #login-email:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-bg); }
 
 /* ---- שורה עליונה: הלוגו הלבן, קו מפריד, שם המערכת ---- */
 .topbar { background: var(--bg); backdrop-filter: none; border-bottom: 1px solid var(--line); padding: 12px 24px; }

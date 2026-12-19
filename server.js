@@ -40,17 +40,27 @@ function readSession(req) {
 }
 const meOf = u => ({ key: u.key, name: u.name, role: u.role || 'member', manager: engine.isManager(u) });
 
+// הגבלת ניסיונות: לפי IP ולפי המייל/המשתמש שהוקלד (8 ניסיונות שגויים ב-10 דקות)
 const attempts = new Map();
+const tooMany = k => { const a = attempts.get(k); return !!a && Date.now() - a.t <= 10 * 60e3 && a.n >= 8; };
+const fail = k => {
+  const a = attempts.get(k);
+  if (!a || Date.now() - a.t > 10 * 60e3) attempts.set(k, { n: 1, t: Date.now() }); else a.n++;
+  if (attempts.size > 5000) for (const [kk, v] of attempts) if (Date.now() - v.t > 10 * 60e3) attempts.delete(kk);
+};
 app.post('/api/login', (req, res) => {
-  const ip = req.ip;
-  const a = attempts.get(ip) || { n: 0, t: Date.now() };
-  if (Date.now() - a.t > 10 * 60e3) { a.n = 0; a.t = Date.now(); }
-  if (a.n >= 8) return res.status(429).json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.' });
+  const body = req.body || {};
+  const id = String(body.email || '').trim().toLowerCase().slice(0, 200);
+  const kIp = 'ip:' + req.ip, kId = 'id:' + id;
+  if (!id || !body.password) return res.status(400).json({ error: 'יש להזין מייל וסיסמה' });
+  if (tooMany(kIp) || tooMany(kId)) return res.status(429).json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.' });
+  // עד שרשימת הצוות נטענת מהתיבה אין מיילים לבדוק מולם
+  if (!users.loaded && id.includes('@')) return res.status(503).json({ error: 'המערכת עדיין נטענת. נסו שוב בעוד דקה.' });
   let u = null;
-  try { u = users.verify(String((req.body && req.body.key) || ''), req.body && req.body.password); }
+  try { u = users.login(id, body.password); }
   catch (e) { console.error('[login]', e); return res.status(500).json({ error: 'שגיאה בבדיקת הסיסמה. נסו שוב.' }); }
-  if (!u) { a.n++; attempts.set(ip, a); return res.status(401).json({ error: 'סיסמה שגויה' }); }
-  attempts.delete(ip);
+  if (!u) { fail(kIp); fail(kId); return res.status(401).json({ error: 'המייל או הסיסמה שגויים' }); }
+  attempts.delete(kId); attempts.delete(kIp);
   const exp = Date.now() + MAX_AGE, ver = String(users.loaded ? (u.ver || 0) : 0);
   const val = `${u.key}.${ver}.${exp}.${sign(`${u.key}.${ver}.${exp}`)}`;
   res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(val)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE / 1000}${req.secure ? '; Secure' : ''}`);
@@ -62,10 +72,10 @@ app.post('/api/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-// מידע ציבורי: רק שמות הצוות (לבחירה במסך הכניסה)
+// האם יש חיבור פעיל (בלי לחשוף את רשימת הצוות)
 app.get('/api/public', (req, res) => {
   const me = readSession(req);
-  res.json({ team: users.active().map(u => ({ key: u.key, name: u.name })), me: me && meOf(me) });
+  res.json({ me: me && meOf(me) });
 });
 
 // מכאן והלאה – רק למחוברים

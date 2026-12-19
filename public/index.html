@@ -18,18 +18,17 @@
       <div class="login-logo"><img src="images/koh/koh-logo-white.png" alt="קרן עולם התורה – קיומנו בתורתנו" width="673" height="614"></div>
       <h1>ניהול פניות</h1>
       <p class="login-sub">קרן עולם התורה</p>
-      <div id="login-step1">
-        <p class="login-q">מי נכנס/ת?</p>
-        <div class="login-users" id="login-users"></div>
-      </div>
-      <form id="login-step2" hidden>
-        <div class="login-who" id="login-who"></div>
-        <input type="password" id="login-pass" placeholder="סיסמה" autocomplete="current-password" required>
-        <button class="btn primary big" type="submit">כניסה</button>
-        <button class="linkish" type="button" id="login-back">בחירת משתמש אחר</button>
-        <div class="login-err" id="login-err"></div>
+      <form id="login-form" novalidate>
+        <label class="login-field">מייל
+          <input type="email" id="login-email" dir="ltr" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required>
+        </label>
+        <label class="login-field">סיסמה
+          <input type="password" id="login-pass" dir="ltr" autocomplete="current-password" required>
+        </label>
+        <button class="btn primary big" type="submit" id="login-btn">כניסה</button>
+        <div class="login-err" id="login-err" role="alert"></div>
+        <p class="login-help">שכחת סיסמה או שאין לך מייל במערכת? יש לפנות למנהל.</p>
       </form>
-      <p class="login-empty" id="login-empty" hidden>לא הוגדרו משתמשי צוות (TEAM_USERS).</p>
     </div>
   </div>
 
@@ -149,7 +148,7 @@
         <select id="u-role"><option value="member">חבר צוות</option><option value="manager">מנהל</option></select>
       </label>
       <label class="field">טלפון (לא חובה)<input id="u-phone" type="tel" dir="ltr" maxlength="20" placeholder="050-0000000"></label>
-      <label class="field">מייל (לא חובה)<input id="u-email" type="email" dir="ltr" placeholder="name@example.com"></label>
+      <label class="field">מייל (משמש לכניסה למערכת)<input id="u-email" type="email" dir="ltr" placeholder="name@example.com"></label>
       <label class="field"><span id="u-pass-l">סיסמה (6 תווים לפחות)</span><input id="u-pass" type="text" dir="ltr" autocomplete="new-password"></label>
       <div class="login-err" id="u-err"></div>
       <div class="dlg-actions">

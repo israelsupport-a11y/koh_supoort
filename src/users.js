@@ -72,18 +72,36 @@ class Users {
   isActive(key) { const u = this.get(key); return !!u && !u.deleted; }
   managers() { return this.active().filter(u => u.role === 'manager'); }
 
-  // בדיקת סיסמה. לפני טעינת המצב – לפי TEAM_USERS. מנהל שמופיע ב-TEAM_USERS תמיד יכול להיכנס עם הסיסמה משם (כניסת חירום).
-  verify(key, password) {
+  // כל המשתמשים הפעילים עם המייל הזה (אמור להיות אחד; ייתכנו כפילויות מנתונים ישנים)
+  byEmail(email) {
+    const e = String(email || '').trim().toLowerCase();
+    if (!e) return [];
+    return this.active().filter(u => String(u.email || '').trim().toLowerCase() === e);
+  }
+
+  // כניסה במייל וסיסמה. מחזיר את המשתמש או null.
+  // כניסת חירום: מנהל שמופיע ב-MANAGERS יכול להקליד את ה-key שלו (בלי @) עם הסיסמה מ-TEAM_USERS –
+  // גם כשהמצב עוד לא נטען מהתיבה. חבר צוות רגיל נכנס רק במייל, ורק אחרי שהמצב נטען.
+  login(id, password) {
+    id = String(id || '').trim().toLowerCase();
+    if (!id) return null;
+    if (!id.includes('@')) return this.emergency(id, password);
+    if (!this.loaded) return null;
+    const hits = this.byEmail(id).filter(u => checkPw(u, password));
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  emergency(key, password) {
+    if (!config.MANAGERS.includes(key)) return null;
     const env = config.TEAM.find(u => u.key === key);
+    if (!env) return null;
     // השוואה על גיבוב באורך קבוע – לא נכשלת גם כשהסיסמה הוקלדה במקלדת עברית (אורך בבתים שונה)
     const dig = v => crypto.createHash('sha256').update(String(v || '')).digest();
-    const envOk = !!env && crypto.timingSafeEqual(dig(env.password), dig(password));
-    if (!this.loaded) return envOk ? this.get(key) : null;
+    if (!crypto.timingSafeEqual(dig(env.password), dig(password))) return null;
     const u = this.get(key);
     if (!u || u.deleted) return null;
-    if (checkPw(u, password)) return u;
-    if (envOk && config.MANAGERS.includes(key) && u.role === 'manager') return u;
-    return null;
+    if (this.loaded && u.role !== 'manager') return null;
+    return u;
   }
 
   public(u) { return u && { key: u.key, name: u.name, role: u.role || 'member', email: u.email || '', phone: u.phone || '', deleted: !!u.deleted, createdAt: u.createdAt || null }; }
@@ -103,7 +121,8 @@ class Users {
     }
     if (email !== undefined || !partial) {
       email = String(email || '').trim().toLowerCase();
-      if (email && !EMAIL_RE.test(email)) throw new AppError(400, 'כתובת המייל לא תקינה');
+      if (!email) throw new AppError(400, 'חסר מייל – הכניסה למערכת היא במייל וסיסמה');
+      if (!EMAIL_RE.test(email)) throw new AppError(400, 'כתובת המייל לא תקינה');
       out.email = email;
     }
     if (phone !== undefined || !partial) {
@@ -112,6 +131,10 @@ class Users {
       out.phone = phone;
     }
     return out;
+  }
+  _uniqueEmail(email, exceptKey) {
+    const other = this.byEmail(email).find(u => u.key !== exceptKey);
+    if (other) throw new AppError(409, `המייל הזה כבר שייך ל${other.name}`);
   }
   _pw(password) {
     password = String(password || '');
@@ -123,6 +146,7 @@ class Users {
     this._need();
     const fields = this._clean(data);
     if (this.active().some(u => u.name === fields.name)) throw new AppError(409, 'כבר יש חבר/ת צוות בשם הזה');
+    this._uniqueEmail(fields.email);
     let key;
     do key = 'u' + crypto.randomBytes(3).toString('hex'); while (this.get(key));
     const u = { key, ...fields, ver: 1, deleted: false, createdAt: new Date().toISOString(), ...this._pw(data.password) };
@@ -136,6 +160,7 @@ class Users {
     if (!u || u.deleted) throw new AppError(404, 'המשתמש לא נמצא');
     const fields = this._clean(data, true);
     if (fields.name && this.active().some(x => x.key !== key && x.name === fields.name)) throw new AppError(409, 'כבר יש חבר/ת צוות בשם הזה');
+    if (fields.email !== undefined) this._uniqueEmail(fields.email, key);
     if (fields.role && fields.role !== 'manager' && u.role === 'manager' && this.managers().length <= 1) throw new AppError(400, 'חייב להישאר לפחות מנהל אחד');
     if (actor && actor.key === key && fields.role && fields.role !== u.role) throw new AppError(400, 'אי אפשר לשנות את התפקיד של עצמך');
     Object.assign(u, fields);
@@ -168,6 +193,8 @@ class Users {
     const u = this.get(key);
     if (!u || !u.deleted) throw new AppError(404, 'המשתמש לא נמצא');
     if (this.active().some(x => x.name === u.name)) throw new AppError(409, 'כבר יש חבר/ת צוות פעיל/ה בשם הזה');
+    const other = this.byEmail(u.email)[0];
+    if (other) throw new AppError(409, `המייל של ${u.name} שייך עכשיו ל${other.name}. יש לשנות אחד מהם לפני ההחזרה.`);
     u.deleted = false; delete u.deletedAt; u.ver = (u.ver || 1) + 1;
     return u;
   }

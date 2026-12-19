@@ -178,7 +178,7 @@
         <td><div class="who"><span class="who-dot"></span><span class="who-name">${esc(u.name)}</span>${u.key === S.me.key ? '<span class="me-b">אני</span>' : ''}</div></td>
         <td><span class="role-t ${u.role}">${ROLE[u.role]}</span></td>
         <td>${u.phone ? `<span class="ltr">${esc(u.phone)}</span>` : '<span class="none">—</span>'}</td>
-        <td>${u.email ? `<span class="ltr">${esc(u.email)}</span>` : '<span class="none">—</span>'}</td>
+        <td>${u.email ? `<span class="ltr">${esc(u.email)}</span>` : `<button class="lnk warn-t" data-uedit="${esc(u.key)}" title="בלי מייל אי אפשר להיכנס למערכת">חסר מייל – להוספה</button>`}</td>
         <td class="n">${s.open || 0}</td>
         <td class="n">${s.month || 0}</td>
         <td><div class="row-acts">
@@ -190,7 +190,7 @@
     };
     el.innerHTML = `<div class="mg-wrap">
       <div class="mg-head">
-        <div><h2>ניהול צוות</h2><p class="muted">מי נכנס לדשבורד ומה התפקיד שלו. מנהל רואה הכול, כולל "הועבר למנהל" ומסכי הניהול. חבר צוות רואה את הפניות הכלליות ואת הפניות שלו.</p></div>
+        <div><h2>ניהול צוות</h2><p class="muted">מי נכנס לדשבורד ומה התפקיד שלו. הכניסה היא במייל ובסיסמה, ולכן לכל חבר צוות צריך מייל משלו. מנהל רואה הכול, כולל "הועבר למנהל" ומסכי הניהול. חבר צוות רואה את הפניות הכלליות ואת הפניות שלו.</p></div>
         <button class="btn primary" id="u-add">הוספת חבר צוות</button>
       </div>
       <section class="mg-sec panel flush"><div class="dtbl-wrap"><table class="dtbl">
@@ -212,6 +212,7 @@
     $('#u-name').value = u ? u.name : ''; $('#u-role').value = u ? u.role : 'member'; $('#u-email').value = u ? u.email : ''; $('#u-phone').value = u ? (u.phone || '') : ''; $('#u-pass').value = '';
     $('#u-pass-l').textContent = !u ? 'סיסמה (6 תווים לפחות)' : passOnly ? 'סיסמה חדשה (6 תווים לפחות)' : 'סיסמה חדשה – השאירו ריק כדי לא לשנות';
     for (const id of ['#u-name', '#u-role', '#u-email', '#u-phone']) $(id).closest('.field').hidden = !!passOnly;
+    $('#u-email').required = !passOnly;
     $('#u-role').disabled = !!(u && u.key === S.me.key);
     $('#u-err').textContent = '';
     $('#dlg-user').dataset.passOnly = passOnly ? '1' : '';

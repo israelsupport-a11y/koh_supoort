@@ -203,34 +203,27 @@ function ago(iso) {
 }
 
 // ---------- login ----------
-function showLogin(team) {
+function showLogin() {
   $('#app').hidden = true; $('#login').hidden = false;
-  const render = t => {
-    $('#login-empty').hidden = t.length > 0;
-    $('#login-users').innerHTML = t.map((u, i) => `<button class="login-user" data-key="${esc(u.key)}" data-name="${esc(u.name)}" style="--c:${TEAM_COLORS[i % TEAM_COLORS.length]}">
-      ${avatar(u.name, TEAM_COLORS[i % TEAM_COLORS.length], 'team')} ${esc(u.name)}</button>`).join('');
-  };
-  if (team) render(team); else fetch('/api/public').then(r => r.json()).then(d => render(d.team));
+  $('#login-err').textContent = '';
+  setTimeout(() => ($('#login-email').value ? $('#login-pass') : $('#login-email')).focus(), 0);
 }
 
 function bindLogin() {
-  let chosen = null;
-  $('#login-users').addEventListener('click', e => {
-    const b = e.target.closest('[data-key]'); if (!b) return;
-    chosen = b.dataset.key;
-    $('#login-who').innerHTML = b.innerHTML;
-    $('#login-step1').hidden = true; $('#login-step2').hidden = false;
-    $('#login-err').textContent = ''; $('#login-pass').value = ''; $('#login-pass').focus();
-  });
-  $('#login-back').addEventListener('click', () => { $('#login-step1').hidden = false; $('#login-step2').hidden = true; });
-  $('#login-step2').addEventListener('submit', async e => {
+  try { const last = localStorage.getItem('koh_last_email'); if (last) $('#login-email').value = last; } catch {}
+  $('#login-form').addEventListener('submit', async e => {
     e.preventDefault();
+    const email = $('#login-email').value.trim(), password = $('#login-pass').value;
+    if (!email || !password) { $('#login-err').textContent = 'יש להזין מייל וסיסמה'; return; }
+    $('#login-btn').disabled = true; $('#login-err').textContent = '';
     try {
-      await api('/login', { method: 'POST', json: { key: chosen, password: $('#login-pass').value } });
+      await api('/login', { method: 'POST', json: { email, password } });
+      try { localStorage.setItem('koh_last_email', email); } catch {}
+      $('#login-pass').value = '';
       $('#login').hidden = true;
-      $('#login-step1').hidden = false; $('#login-step2').hidden = true;
       startApp();
-    } catch (err) { $('#login-err').textContent = err.message; }
+    } catch (err) { $('#login-err').textContent = err.message; $('#login-pass').select(); }
+    finally { $('#login-btn').disabled = false; }
   });
 }
 
@@ -1584,6 +1577,6 @@ window.addEventListener('beforeunload', e => { if (S.sending || S.cmSending) { e
 
 (async function boot() {
   bindLogin();
-  const pub = await fetch('/api/public').then(r => r.json()).catch(() => ({ team: [] }));
-  if (pub.me) startApp(); else showLogin(pub.team);
+  const pub = await fetch('/api/public').then(r => r.json()).catch(() => ({}));
+  if (pub.me) startApp(); else showLogin();
 })();
