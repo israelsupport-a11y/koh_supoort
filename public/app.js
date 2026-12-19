@@ -441,6 +441,87 @@ function renderList() {
   else el.scrollTop = prevScroll;
 }
 
+// ---------- מיילים שנחסמו ב-Mimecast ----------
+// Mimecast שולח מייל ("You have new held messages") עם רשימת המיילים שנחסמו בתיבת help@ וקישורים לשחרור.
+// במקום שרשור ארוך של קישורים – רשימה אחת מסודרת בראש הפניה, לכל מייל כפתורים ברורים.
+// הכפתור פותח את הקישור של Mimecast בלשונית חדשה (שם מתבצעת הפעולה), והלחיצה נרשמת ביומן – כדי שכולן יראו מה כבר טופל.
+const HELD_ACT = {
+  release: { label: 'שחרור', cls: 'green', tip: 'המייל ייכנס לתיבה. מיילים הבאים מאותו שולח עדיין ייבדקו.' },
+  permit: { label: 'שחרור ואישור השולח', cls: 'teal', tip: 'המייל ייכנס לתיבה, וגם המיילים הבאים מהשולח הזה לא ייחסמו יותר.' },
+  block: { label: 'חסימת השולח', cls: 'ghost held-block', tip: 'המייל יימחק, והמיילים הבאים מהשולח הזה ייחסמו.' },
+  reject: { label: 'דחייה', cls: 'ghost held-block', tip: 'המייל יימחק.' },
+};
+const HELD_FRESH_DAYS = 14;   // אחרי זה הקישורים של Mimecast בדרך כלל כבר לא עובדים
+function heldItems(d) {
+  const seen = new Set(), out = [];
+  const msgs = d.messages.filter(m => m.held && typeof m.id === 'number').sort((a, b) => b.date.localeCompare(a.date));
+  for (const m of msgs) m.held.items.forEach((it, i) => {
+    const key = [it.from, it.subject, it.date].join('|');
+    if (it.date && seen.has(key)) return;
+    seen.add(key);
+    const ref = `${m.id}:${i}:`;
+    const clicks = (d.events || []).filter(e => e.action === 'held' && e.ref && e.ref.startsWith(ref));
+    out.push({ ...it, uid: m.id, i, at: m.date, clicks, old: Date.now() - Date.parse(m.date) > HELD_FRESH_DAYS * 864e5 });
+  });
+  return out;
+}
+function heldRow(it) {
+  const kinds = it.clicks.map(c => c.ref.split(':')[2]);
+  const last = it.clicks[it.clicks.length - 1];
+  const lastKind = last && last.ref.split(':')[2];
+  return `<li class="held-it${last ? ' done' : ''}">
+      <div class="hi-main">
+        <div class="hi-subj" dir="auto">${esc(it.subject || '(ללא נושא)')}</div>
+        <div class="hi-meta">${it.from ? `<span class="hi-from" dir="ltr">${esc(it.from)}</span>` : ''}${it.date ? `<span class="hi-date" dir="ltr">${esc(it.date)}</span>` : ''}</div>
+        ${last ? `<div class="hi-clicked">${ic('check')} ${esc(last.user || '')} לחץ/ה "${esc((HELD_ACT[lastKind] || {}).label || lastKind)}" · ${esc(whenText(last.at))}</div>` : ''}
+      </div>
+      <div class="hi-acts">${it.actions.map(a => {
+        const k = HELD_ACT[a.kind] || { label: a.label, cls: 'ghost', tip: '' };
+        return `<a class="btn sm ${k.cls}${kinds.includes(a.kind) ? ' clicked' : ''}" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer"
+          data-held="${it.uid}:${it.i}:${esc(a.kind)}" title="${esc(k.tip)}">${a.kind === 'release' ? ic('check') + ' ' : ''}${esc(k.label)}</a>`;
+      }).join('')}</div>
+    </li>`;
+}
+function heldPanel(d) {
+  const items = heldItems(d);
+  if (!items.length) return '';
+  const fresh = items.filter(x => !x.old), old = items.filter(x => x.old);
+  const open = fresh.filter(x => !x.clicks.length).length;
+  const portal = (d.messages.find(m => m.held && m.held.portal) || {}).held?.portal;
+  return `<section class="held" id="held" aria-label="מיילים שנחסמו">
+      <div class="held-head">
+        <span class="held-ic">${ic('lock')}</span>
+        <div class="held-ttl"><b>מיילים שנחסמו ב-Mimecast</b>
+          <span class="held-count">${open ? `${open} ממתינים להחלטה` : fresh.length ? 'כל המיילים החדשים טופלו' : 'אין מיילים חדשים'}</span></div>
+        ${portal ? `<a class="btn ghost sm held-portal" href="${esc(portal)}" target="_blank" rel="noopener noreferrer" title="כל המיילים החסומים, בכניסה עם המשתמש של help@">פורטל Mimecast</a>` : ''}
+      </div>
+      <div class="held-hint"><b>שחרור</b> – המייל יגיע לתיבה. <b>שחרור ואישור השולח</b> – גם המיילים הבאים ממנו יגיעו. <b>חסימת השולח</b> – המייל יימחק והבאים ממנו ייחסמו.
+        הלחיצה פותחת דף של Mimecast בלשונית חדשה, ושם רואים אם הפעולה הצליחה.</div>
+      ${fresh.length ? `<ul class="held-list">${fresh.map(heldRow).join('')}</ul>` : ''}
+      ${old.length ? `<details class="held-old"${fresh.length ? '' : ' open'}><summary>מיילים ישנים (${old.length}) – מלפני יותר מ-${HELD_FRESH_DAYS} יום, ייתכן שכבר אי אפשר לשחרר אותם</summary>
+        <ul class="held-list">${old.map(heldRow).join('')}</ul></details>` : ''}
+    </section>`;
+}
+function heldPaint() {
+  const el = $('#held'); if (!el || !S.detail) return;
+  const oldOpen = el.querySelector('.held-old')?.open, top = el.querySelector('.held-list')?.scrollTop;
+  el.outerHTML = heldPanel(S.detail);
+  const n = $('#held'); if (!n) return;
+  if (oldOpen != null && n.querySelector('.held-old')) n.querySelector('.held-old').open = oldOpen;
+  if (top) n.querySelector('.held-list').scrollTop = top;
+}
+// הקישור נפתח כרגיל (לשונית חדשה); כאן רק רושמים ביומן
+async function heldClicked(ref) {
+  const d = S.detail; if (!d) return;
+  const [uid, i, kind] = ref.split(':');
+  try {
+    const r = await api(`/inquiries/${encodeURIComponent(d.id)}/held`, { method: 'POST', json: { uid: +uid, i: +i, kind } });
+    if (S.detail !== d) return;
+    (d.events ||= []).push(r.event);
+    heldPaint();
+  } catch (e) { toast('הלחיצה לא נרשמה ביומן: ' + e.message, 'err'); }
+}
+
 function bubble(m, first) {
   const out = m.direction === 'out';
   const color = out ? (m.authorKey ? teamColor(m.authorKey) : '#3b6cf6') : custColor(S.detail.fromEmail);
@@ -448,7 +529,7 @@ function bubble(m, first) {
   const tag = out ? 'תשובת הצוות' : m.forwarded ? 'הועבר מהצוות' : (m.reconstructed && m.email && m.email !== S.detail.fromEmail ? 'צד נוסף' : 'הפונה');
   // ההיסטוריה המצוטטת מוצגת רק בהודעה הראשונה – בשאר היא כבר מופיעה בשרשור עצמו
   const showQuoted = m.quoted && first;
-  const en = !out && looksEnglish(bodyText(m));
+  const en = !out && !m.held && looksEnglish(bodyText(m));
   return `
     <div class="row ${m.direction}">
       ${avatar(out ? (m.author || 'KOH') : who, color, out ? 'sm team' : 'sm')}
@@ -461,7 +542,9 @@ function bubble(m, first) {
         </div>
         ${!out && m.email && m.email !== m.name ? `<div class="b-email">${esc(m.email)}</div>` : ''}
         ${en ? trBox(m.id) : ''}
-        <div class="b-body"${en ? ' dir="ltr"' : ''}>${esc(bodyText(m)) || '<span class="b-empty">(הודעה ללא טקסט)</span>'}</div>
+        ${m.held ? `<div class="b-held">${ic('lock')}<span>הודעה של Mimecast על ${m.held.items.length === 1 ? 'מייל אחד שנחסם' : m.held.items.length + ' מיילים שנחסמו'}. הכפתורים לשחרור מופיעים <b>בראש הפניה</b>.</span></div>
+          <button class="q-toggle" data-raw="${m.id}">הצגת המייל המקורי</button><div class="quoted" id="raw-${m.id}" dir="ltr" hidden>${esc(bodyText(m))}</div>`
+        : `<div class="b-body"${en ? ' dir="ltr"' : ''}>${esc(bodyText(m)) || '<span class="b-empty">(הודעה ללא טקסט)</span>'}</div>`}
         ${m.reconstructed ? '<div class="b-recon" title="ההודעה הזו לא יובאה בנפרד – היא שוחזרה מתוך ההיסטוריה שמצוטטת בהודעה מאוחרת יותר">↩ מתוך ההתכתבות המצוטטת</div>' : ''}
         ${showQuoted ? `<button class="q-toggle" data-q="${m.id}">הצג היסטוריה קודמת</button><div class="quoted" id="q-${m.id}" hidden>${esc(m.quoted)}</div>` : ''}
         ${m.attachments.length ? attList(m.attachments) : ''}
@@ -926,6 +1009,7 @@ function renderDetail() {
     </div>
     ${pinnedPushes(d).map(n => pushNote(n, true)).join('')}
     ${bounceAlert(d)}
+    ${heldPanel(d)}
     ${composer}
     <div class="convo" id="convo">${timeline(d)}</div>`;
   renderFiles();
@@ -1404,8 +1488,13 @@ function bindApp() {
   $('#list').addEventListener('click', e => { const li = e.target.closest('[data-id]'); if (li) openInquiry(li.dataset.id).catch(err => toast(err.message, 'err')); });
 
   const det = $('#detail');
+  // לחיצה באמצעית (פתיחה בלשונית חדשה) על כפתור של Mimecast – גם היא נרשמת
+  det.addEventListener('auxclick', e => { const hb = e.button === 1 && e.target.closest('[data-held]'); if (hb) heldClicked(hb.dataset.held); });
   det.addEventListener('click', async e => {
+    const hb = e.target.closest('[data-held]'); if (hb) return heldClicked(hb.dataset.held);   // הקישור עצמו נפתח כרגיל
     const a = e.target.closest('[data-act]'); if (a) return act(a.dataset.act);
+    const rw = e.target.closest('[data-raw]');
+    if (rw) { const box = $('#raw-' + rw.dataset.raw); box.hidden = !box.hidden; rw.textContent = box.hidden ? 'הצגת המייל המקורי' : 'הסתרת המייל המקורי'; return; }
     const q = e.target.closest('[data-q]');
     if (q) { const box = $('#q-' + q.dataset.q); box.hidden = !box.hidden; q.textContent = box.hidden ? 'הצג היסטוריה קודמת' : 'הסתר היסטוריה'; return; }
     const trb = e.target.closest('[data-tr]'); if (trb) return toggleTranslate(trb.dataset.tr);

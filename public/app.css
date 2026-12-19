@@ -1379,7 +1379,7 @@ body { background:
   .layout.wide { grid-template-columns: minmax(0, 1fr); }
   .layout.wide .side-pane, .layout.wide .list-pane { display: none; }
   /* במסך מלא – עמודת קריאה ממורכזת, לא שורות ארוכות מדי */
-  .layout.wide .detail-pane > :not(.bounce-alert):not(.note) { padding-inline: max(30px, calc((100% - 1180px) / 2)); }
+  .layout.wide .detail-pane > :not(.bounce-alert):not(.note):not(.held) { padding-inline: max(30px, calc((100% - 1180px) / 2)); }
   .layout.wide .detail-pane > .bounce-alert, .layout.wide .detail-pane > .note { margin-inline: max(20px, calc((100% - 1180px) / 2)); }
 }
 @media (max-width: 900px) { .wide-btn { display: none; } .d-top { padding-inline-end: 0; } }
@@ -1529,3 +1529,46 @@ body { background:
 .t-del-btns { display: inline-flex; gap: 6px; }
 .t-del-bar .m-del-yes, .t-del-bar .m-del-no { padding: 5px 14px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .t-del-bar { animation: none; } }
+
+/* ============================================================
+   מיילים שנחסמו ב-Mimecast – רשימה עם כפתורי שחרור
+   ============================================================ */
+.held { margin: 12px 20px 0; padding: 12px 14px 10px; background: var(--card); border: 1px solid var(--line);
+  border-inline-start: 2px solid var(--amber); border-radius: 10px; flex: none; }
+.held-head { display: flex; align-items: center; gap: 10px; }
+.held-ic { color: var(--amber); display: grid; place-items: center; flex: none; }
+.held-ic .i { width: 18px; height: 18px; }
+.held-ttl { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.held-ttl b { font-size: 14.5px; color: var(--ink); }
+.held-count { font-size: 12.5px; color: var(--amber); }
+.held-portal { flex: none; }
+.held-hint { margin: 6px 0 8px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.held-hint b { color: var(--ink-2); font-weight: 600; }
+.held-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.held-it { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--line); }
+.held-it:first-child { border-top: 0; }
+.hi-main { flex: 1; min-width: 0; }
+.hi-subj { font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.hi-from { color: var(--ink-2); unicode-bidi: plaintext; }
+.hi-clicked { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--green); }
+.hi-clicked .i { width: 13px; height: 13px; }
+.hi-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 60%; }
+.hi-acts .btn { text-decoration: none; white-space: nowrap; padding: 6px 12px; border-radius: 9px; font-size: 13px; }
+.hi-acts .btn .i { width: 14px; height: 14px; }
+.hi-acts .held-block { color: var(--red); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 30%, transparent); }
+.hi-acts .btn.clicked { outline: 1.5px solid currentColor; outline-offset: 1px; }
+.held-it.done .hi-subj { color: var(--ink-2); }
+.held-it.done .hi-acts .btn:not(.clicked) { opacity: .6; }
+.held-old { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.held-old summary { cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 4px 0; }
+.held-old .held-it { opacity: .75; }
+.b-held { display: flex; align-items: flex-start; gap: 7px; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+.b-held .i { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--amber); }
+@media (max-width: 760px) {
+  .held { margin: 10px 10px 0; }
+  .held-it { flex-direction: column; align-items: stretch; gap: 8px; }
+  .hi-subj { white-space: normal; }
+  .hi-acts { max-width: none; justify-content: flex-start; }
+  .hi-acts .btn { flex: 1; justify-content: center; padding: 9px 10px; }
+}

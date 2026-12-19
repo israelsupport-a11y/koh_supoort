@@ -2,6 +2,7 @@
 const { simpleParser } = require('mailparser');
 const { isSignature } = require('./signature');
 const bounce = require('./bounce');
+const held = require('./held');
 
 // מפריד בין הטקסט החדש לבין ההודעה המצוטטת (תשובה על מייל קודם)
 // (בלי \s שחוצה שורות ובלי חזרות מקוננות – כדי שמייל ארוך לא יקפיא את השרת)
@@ -132,6 +133,8 @@ async function parseRaw(raw, meta = {}) {
     outbound: koh.outbound,
     toName: p.to && [].concat(p.to)[0] && [].concat(p.to)[0].value[0] ? [].concat(p.to)[0].value[0].name || '' : '',
     bounce: b,
+    // הודעת חסימה של Mimecast – רשימת המיילים שנחסמו עם קישורי השחרור (ראו held.js)
+    held: koh.system || b ? null : held.detect(p.html),
     attachments: b ? [] : fileParts(p).map((a, i) => ({
       index: i, name: a.filename || `קובץ-${i + 1}`, type: a.contentType, size: a.size, inline: !!a.related,
     })),

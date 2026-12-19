@@ -100,8 +100,8 @@ class Engine {
     this.saveTimer = setTimeout(() => this.saveStateNow().catch(e => console.error('[state]', e.message)), 8000);
   }
 
-  addLog(threadId, user, action, text) {
-    this.log.push({ t: threadId, at: new Date().toISOString(), user: user && user.key, action, text });
+  addLog(threadId, user, action, text, ref) {
+    this.log.push({ t: threadId, at: new Date().toISOString(), user: user && user.key, action, text, ...(ref ? { ref } : {}) });
     this.saveStateSoon();
   }
 
@@ -495,6 +495,8 @@ class Engine {
       // מייל יוצא שחזר: למי לא נמסר ולמה
       delivery: deliveries.has(m.uid) ? (({ uid, ...d }) => d)(deliveries.get(m.uid)) : null,
       // מייל חוזר שלא נמצא למה הוא שייך (פניה נפרדת)
+      // הודעת Mimecast על מיילים שנחסמו – רשימה עם כפתורי שחרור/אישור/חסימה
+      held: m.held || null,
       bounce: m.bounce ? { kind: m.bounce.kind, reason: bounceInfo.reason(m.bounce), to: m.bounce.recipients.concat(m.bounce.candidates).slice(0, 3) } : null,
     });
 
@@ -574,7 +576,10 @@ class Engine {
       lastIncoming: t.lastIncoming, lastActivity: t.lastActivity,
       messageCount: t.messages.length,
       hasAttachments: t.messages.some(m => m.attachments.length),
-      snippet: (t.lastIn.body || '').replace(/\s+/g, ' ').slice(0, 150),
+      // הודעת חסימה של Mimecast – במקום שורת קישורים ארוכה: כמה מיילים נחסמו וממי
+      snippet: t.lastIn.held
+        ? `${t.lastIn.held.items.length === 1 ? 'מייל אחד נחסם' : `${t.lastIn.held.items.length} מיילים נחסמו`} ב-Mimecast: ${t.lastIn.held.items.map(x => x.from.replace(/\s*<[^>]*>/, '') || x.subject).filter(Boolean).slice(0, 3).join(', ')}`.slice(0, 150)
+        : (t.lastIn.body || '').replace(/\s+/g, ' ').slice(0, 150),
     };
   }
 
@@ -616,7 +621,7 @@ class Engine {
       }))(this.quoteOf(t)),
       trackDefault: t.trackDefault,
       readOnly: !this.canEdit(t, user),
-      events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text })),
+      events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text, ref: e.ref || undefined })),
       notes: this.notesFor(t, user),
     };
   }
@@ -893,6 +898,22 @@ class Engine {
     this.cache = null;
     await this.saveStateNow();
     return { fixed: list.length, items: list };
+  }
+
+  // לחיצה על כפתור בהודעת החסימה של Mimecast. הקישור עצמו נפתח בדפדפן של מי שלחץ/ה (Mimecast מבצע שם את הפעולה);
+  // כאן רק נרשם ביומן מי לחץ/ה ועל מה – כדי שכולן יראו שהמייל כבר טופל ולא ילחצו שוב.
+  // מותר לכל מי שרואה את הפניה (גם בצפייה בלבד): זו פעולה מול Mimecast, לא שינוי בפניה עצמה.
+  heldClick(id, user, uid, idx, kind) {
+    const t = this.get(id, user);
+    const m = t.raw.find(x => x.uid === Number(uid));
+    const it = m && m.held && m.held.items[Number(idx)];
+    const a = it && it.actions.find(x => x.kind === kind);
+    if (!a) throw new AppError(404, 'הפריט לא נמצא בהודעת החסימה');
+    const what = { release: 'שחרור', permit: 'שחרור ואישור השולח', block: 'חסימת השולח', reject: 'דחייה' }[kind] || a.label;
+    const desc = [it.from, it.subject].filter(Boolean).join(' · ').slice(0, 160);
+    this.addLog(t.id, user, 'held', `לחץ/ה "${what}" ב-Mimecast${desc ? ` – ${desc}` : ''}`, `${m.uid}:${Number(idx)}:${kind}`);
+    const e = this.log[this.log.length - 1];
+    return { event: { at: e.at, user: this.userName(user.key), userKey: user.key, action: e.action, text: e.text, ref: e.ref } };
   }
 
   // "ראיתי" על מייל שחזר: ההודעה יורדת מראש המסך (גם אצל המנהל), הפניה נשארת בטיפול
