@@ -71,7 +71,8 @@ module.exports = {
   TEAM: parseTeam(env.TEAM_USERS),
   // מנהלים (לפי ה-key ב-TEAM_USERS). משמש באתחול הראשון ולכניסת חירום; אחר כך מנהלים את התפקידים במסך "ניהול צוות".
   MANAGERS: (env.MANAGERS || 'manager').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
-  SEED_EMAILS: { maimon: 'mmaimon11@gmail.com' },
+  // מייל התחלתי למשתמשים שאין להם מייל ("מנהל" ו"מיימון" הם של אותו אדם – הסיסמה קובעת לאיזה חשבון נכנסים)
+  SEED_EMAILS: { maimon: 'mmaimon11@gmail.com', manager: 'mmaimon11@gmail.com' },
   // אחרי כמה שעות בלי מענה פניה מסומנת "ממתינה זמן רב"
   OVERDUE_HOURS: +(env.OVERDUE_HOURS || 48),
   SESSION_SECRET: env.SESSION_SECRET || '',

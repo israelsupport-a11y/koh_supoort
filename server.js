@@ -58,7 +58,10 @@ app.post('/api/login', (req, res) => {
   if (!users.loaded && id.includes('@')) return res.status(503).json({ error: 'המערכת עדיין נטענת. נסו שוב בעוד דקה.' });
   let u = null;
   try { u = users.login(id, body.password); }
-  catch (e) { console.error('[login]', e); return res.status(500).json({ error: 'שגיאה בבדיקת הסיסמה. נסו שוב.' }); }
+  catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    console.error('[login]', e); return res.status(500).json({ error: 'שגיאה בבדיקת הסיסמה. נסו שוב.' });
+  }
   if (!u) { fail(kIp); fail(kId); return res.status(401).json({ error: 'המייל או הסיסמה שגויים' }); }
   attempts.delete(kId); attempts.delete(kIp);
   const exp = Date.now() + MAX_AGE, ver = String(users.loaded ? (u.ver || 0) : 0);

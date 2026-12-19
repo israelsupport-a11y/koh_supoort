@@ -34,8 +34,9 @@ class Users {
       const fresh = config.TEAM.filter(t => !this.list.some(u => u.key === t.key));
       for (const t of fresh) this.list.push(this.fromEnv(t));
       const fixed = this.demoteOldManagers();
+      const seeded = this.seedEmails();
       this.loaded = true;
-      return fresh.length > 0 || fixed;
+      return fresh.length > 0 || fixed || seeded;
     }
     this.list = config.TEAM.map(u => this.fromEnv(u));
     this.loaded = true;
@@ -50,6 +51,16 @@ class Users {
     if (!this.list.some(x => x.key !== 'maimon' && !x.deleted && x.role === 'manager')) return false;
     u.role = 'member'; u.roleFix = 1; u.ver = (u.ver || 1) + 1;
     return true;
+  }
+
+  // משתמש קיים בלי מייל שמופיע ב-SEED_EMAILS מקבל את המייל משם (חד-פעמי – אחרי זה יש לו מייל)
+  seedEmails() {
+    let changed = false;
+    for (const u of this.list) {
+      const e = config.SEED_EMAILS[u.key];
+      if (e && !u.email && !u.deleted) { u.email = e; changed = true; }
+    }
+    return changed;
   }
 
   fromEnv(u) {
@@ -88,7 +99,8 @@ class Users {
     if (!id.includes('@')) return this.emergency(id, password);
     if (!this.loaded) return null;
     const hits = this.byEmail(id).filter(u => checkPw(u, password));
-    return hits.length === 1 ? hits[0] : null;
+    if (hits.length > 1) throw new AppError(409, 'למייל הזה יש כמה משתמשים עם אותה סיסמה. יש לפנות למנהל.');
+    return hits[0] || null;
   }
 
   emergency(key, password) {
@@ -132,9 +144,11 @@ class Users {
     }
     return out;
   }
-  _uniqueEmail(email, exceptKey) {
-    const other = this.byEmail(email).find(u => u.key !== exceptKey);
-    if (other) throw new AppError(409, `המייל הזה כבר שייך ל${other.name}`);
+  // כמה משתמשים יכולים לחלוק מייל (למשל "מנהל" ו"מיימון" של אותו אדם) – אז הסיסמה קובעת לאיזה חשבון נכנסים,
+  // ולכן אסור שלשניים תהיה אותה סיסמה
+  _distinctPw(key, email, password) {
+    const twin = this.byEmail(email).find(u => u.key !== key && checkPw(u, password));
+    if (twin) throw new AppError(409, `ל${twin.name} יש אותו מייל ואותה סיסמה. כשמייל משותף לשני משתמשים, הסיסמאות חייבות להיות שונות.`);
   }
   _pw(password) {
     password = String(password || '');
@@ -146,7 +160,7 @@ class Users {
     this._need();
     const fields = this._clean(data);
     if (this.active().some(u => u.name === fields.name)) throw new AppError(409, 'כבר יש חבר/ת צוות בשם הזה');
-    this._uniqueEmail(fields.email);
+    this._distinctPw(null, fields.email, data.password);
     let key;
     do key = 'u' + crypto.randomBytes(3).toString('hex'); while (this.get(key));
     const u = { key, ...fields, ver: 1, deleted: false, createdAt: new Date().toISOString(), ...this._pw(data.password) };
@@ -160,9 +174,9 @@ class Users {
     if (!u || u.deleted) throw new AppError(404, 'המשתמש לא נמצא');
     const fields = this._clean(data, true);
     if (fields.name && this.active().some(x => x.key !== key && x.name === fields.name)) throw new AppError(409, 'כבר יש חבר/ת צוות בשם הזה');
-    if (fields.email !== undefined) this._uniqueEmail(fields.email, key);
     if (fields.role && fields.role !== 'manager' && u.role === 'manager' && this.managers().length <= 1) throw new AppError(400, 'חייב להישאר לפחות מנהל אחד');
     if (actor && actor.key === key && fields.role && fields.role !== u.role) throw new AppError(400, 'אי אפשר לשנות את התפקיד של עצמך');
+    if (data.password) this._distinctPw(key, fields.email !== undefined ? fields.email : u.email, data.password);
     Object.assign(u, fields);
     if (data.password) { Object.assign(u, this._pw(data.password)); u.ver = (u.ver || 1) + 1; }   // סיסמה חדשה מנתקת חיבורים קיימים
     return u;
@@ -173,6 +187,7 @@ class Users {
     const u = this.get(key);
     if (!u || u.deleted) throw new AppError(404, 'המשתמש לא נמצא');
     if (!checkPw(u, oldPw)) throw new AppError(400, 'הסיסמה הנוכחית שגויה');
+    this._distinctPw(key, u.email, newPw);
     Object.assign(u, this._pw(newPw));
     u.ver = (u.ver || 1) + 1;
     return u;
@@ -193,8 +208,6 @@ class Users {
     const u = this.get(key);
     if (!u || !u.deleted) throw new AppError(404, 'המשתמש לא נמצא');
     if (this.active().some(x => x.name === u.name)) throw new AppError(409, 'כבר יש חבר/ת צוות פעיל/ה בשם הזה');
-    const other = this.byEmail(u.email)[0];
-    if (other) throw new AppError(409, `המייל של ${u.name} שייך עכשיו ל${other.name}. יש לשנות אחד מהם לפני ההחזרה.`);
     u.deleted = false; delete u.deletedAt; u.ver = (u.ver || 1) + 1;
     return u;
   }
