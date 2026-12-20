@@ -61,6 +61,9 @@ module.exports = {
   // ובנוסף – הנושא מכיל אחת המילים
   AUTO_FORWARD_SUBJECTS: (env.AUTO_FORWARD_SUBJECTS || 'receipt,invoice,קבלה,חשבונית').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
 
+  // שחרור אוטומטי של מיילים שנחסמו ב-Mimecast (src/held-release.js). MIMECAST_AUTO_RELEASE=0 = כבוי (רק כפתורים ידניים)
+  MIMECAST_AUTO_RELEASE: env.MIMECAST_AUTO_RELEASE !== '0',
+
   // ייבוא הודעות קיימות מאאוטלוק: רק מיילים מהכתובות האלה עם נושא "ייבוא: ..." מיובאים
   IMPORT_SENDERS: (env.IMPORT_SENDERS || 'help@koh.org.il').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
   IMPORT_REQUIRE_AUTH: env.IMPORT_REQUIRE_AUTH !== '0',   // בדיקת DKIM/DMARC שהמייל באמת הגיע מהכתובת

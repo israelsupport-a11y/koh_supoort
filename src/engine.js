@@ -8,6 +8,7 @@ const { splitHistory, bodyKey } = require('./mail/history');
 const signature = require('./mail/signature');
 const bounceInfo = require('./mail/bounce');
 const autoforward = require('./autoforward');
+const heldRelease = require('./held-release');
 
 const L = {
   done: 'KOH/done', esc: 'KOH/escalated', ignore: 'KOH/ignore', keep: 'KOH/keep', reopen: 'KOH/reopened', followup: 'KOH/followup', track: 'KOH/track', notEnglish: 'KOH/not-english',
@@ -117,8 +118,9 @@ class Engine {
   // זה חשוב במיוחד להודעות מיובאות – Gmail לא תמיד משייך אותן לשרשור הקיים.
   threads() {
     if (this.cache) return this.cache;
-    // הודעות שמועברות אוטומטית (קבלות Render וכו' – ראו autoforward.js) לא נכנסות לדשבורד
-    const all = [...this.p.messages.values()].filter(m => !m.system && !m.labels.has('\\Draft') && !autoforward.hidden(m));
+    // הודעות שמועברות אוטומטית (קבלות Render וכו' – ראו autoforward.js) לא נכנסות לדשבורד,
+    // וגם הודעות חסימה של Mimecast שכל המיילים בהן שוחררו אוטומטית (held-release.js)
+    const all = [...this.p.messages.values()].filter(m => !m.system && !m.labels.has('\\Draft') && !autoforward.hidden(m) && !heldRelease.hidden(m));
     // מיילים חוזרים (אי-מסירה) לא משתתפים באיחוד השרשורים – הם משויכים למייל המקורי שחזר.
     // (בעבר כולם התאחדו לשרשור אחד ארוך לפי "אותו שולח + אותו נושא", או נכנסו לפניה כאילו הלקוח ענה.)
     const msgs = all.filter(m => !m.bounce);
@@ -621,7 +623,7 @@ class Engine {
       }))(this.quoteOf(t)),
       trackDefault: t.trackDefault,
       readOnly: !this.canEdit(t, user),
-      events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text, ref: e.ref || undefined })),
+      events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text, ref: e.ref || undefined, auto: e.auto || undefined, result: e.result || undefined })),
       notes: this.notesFor(t, user),
     };
   }

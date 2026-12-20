@@ -1553,6 +1553,7 @@ body { background:
 .hi-from { color: var(--ink-2); unicode-bidi: plaintext; }
 .hi-clicked { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--green); }
 .hi-clicked .i { width: 13px; height: 13px; }
+.hi-autofail { margin-top: 4px; font-size: 12px; color: var(--amber); }
 .hi-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 60%; }
 .hi-acts .btn { text-decoration: none; white-space: nowrap; padding: 6px 12px; border-radius: 9px; font-size: 13px; }
 .hi-acts .btn .i { width: 14px; height: 14px; }

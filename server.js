@@ -12,6 +12,9 @@ const users = new Users();
 const engine = new Engine(provider, users);
 const { AiWorker } = require('./src/ai-worker');
 const aiWorker = new AiWorker(engine);
+// שחרור אוטומטי של מיילים שנחסמו ב-Mimecast (MIMECAST_AUTO_RELEASE=0 = כבוי)
+const { HeldReleaser } = require('./src/held-release');
+new HeldReleaser(engine);
 
 const app = express();
 app.set('trust proxy', 1);

@@ -1,5 +1,6 @@
 // הודעות החסימה של Mimecast: פירוק לרשימה עם כפתורים, רק לקישורים של Mimecast, ורישום הלחיצה ביומן
 process.env.MAIL_PROVIDER = 'fake';
+process.env.MIMECAST_AUTO_RELEASE = '0';   // כאן בודקים את הכפתורים הידניים (השחרור האוטומטי – held-release.test.js)
 process.env.GMAIL_USER = process.env.GMAIL_USER || 'dash@example.org';
 process.env.TEAM_USERS = process.env.TEAM_USERS || 'a:א:koh,b:ב:koh,manager:מנהל:koh';
 const test = require('node:test');

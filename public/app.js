@@ -460,8 +460,11 @@ function heldItems(d) {
     if (it.date && seen.has(key)) return;
     seen.add(key);
     const ref = `${m.id}:${i}:`;
-    const clicks = (d.events || []).filter(e => e.action === 'held' && e.ref && e.ref.startsWith(ref));
-    out.push({ ...it, uid: m.id, i, at: m.date, clicks, old: Date.now() - Date.parse(m.date) > HELD_FRESH_DAYS * 864e5 });
+    const evs = (d.events || []).filter(e => e.action === 'held' && e.ref && e.ref.startsWith(ref));
+    // שחרור אוטומטי שלא אושר – לא נחשב טיפול (הכפתורים הידניים נשארים פעילים)
+    const clicks = evs.filter(e => !e.auto || e.result === 'ok');
+    const autoFail = evs.filter(e => e.auto && e.result !== 'ok').pop();
+    out.push({ ...it, uid: m.id, i, at: m.date, clicks, autoFail, old: Date.now() - Date.parse(m.date) > HELD_FRESH_DAYS * 864e5 });
   });
   return out;
 }
@@ -473,7 +476,8 @@ function heldRow(it) {
       <div class="hi-main">
         <div class="hi-subj" dir="auto">${esc(it.subject || '(ללא נושא)')}</div>
         <div class="hi-meta">${it.from ? `<span class="hi-from" dir="ltr">${esc(it.from)}</span>` : ''}${it.date ? `<span class="hi-date" dir="ltr">${esc(it.date)}</span>` : ''}</div>
-        ${last ? `<div class="hi-clicked">${ic('check')} ${esc(last.user || '')} לחץ/ה "${esc((HELD_ACT[lastKind] || {}).label || lastKind)}" · ${esc(whenText(last.at))}</div>` : ''}
+        ${last ? `<div class="hi-clicked">${ic('check')} ${last.auto ? 'שוחרר אוטומטית' : `${esc(last.user || '')} לחץ/ה "${esc((HELD_ACT[lastKind] || {}).label || lastKind)}"`} · ${esc(whenText(last.at))}</div>`
+          : it.autoFail ? `<div class="hi-autofail">${esc(it.autoFail.result === 'none' ? 'אין קישור שחרור – צריך לטפל ידנית' : 'השחרור האוטומטי לא אושר ע"י Mimecast – אפשר ללחוץ "שחרור"')} · ${esc(whenText(it.autoFail.at))}</div>` : ''}
       </div>
       <div class="hi-acts">${it.actions.map(a => {
         const k = HELD_ACT[a.kind] || { label: a.label, cls: 'ghost', tip: '' };
@@ -496,7 +500,8 @@ function heldPanel(d) {
         ${portal ? `<a class="btn ghost sm held-portal" href="${esc(portal)}" target="_blank" rel="noopener noreferrer" title="כל המיילים החסומים, בכניסה עם המשתמש של help@">פורטל Mimecast</a>` : ''}
       </div>
       <div class="held-hint"><b>שחרור</b> – המייל יגיע לתיבה. <b>שחרור ואישור השולח</b> – גם המיילים הבאים ממנו יגיעו. <b>חסימת השולח</b> – המייל יימחק והבאים ממנו ייחסמו.
-        הלחיצה פותחת דף של Mimecast בלשונית חדשה, ושם רואים אם הפעולה הצליחה.</div>
+        הלחיצה פותחת דף של Mimecast בלשונית חדשה, ושם רואים אם הפעולה הצליחה.
+        ${items.some(x => x.autoFail || x.clicks.some(c => c.auto)) ? '<br>מיילים חדשים משתחררים אוטומטית. כאן נשארים רק מיילים שהשחרור האוטומטי שלהם לא אושר.' : ''}</div>
       ${fresh.length ? `<ul class="held-list">${fresh.map(heldRow).join('')}</ul>` : ''}
       ${old.length ? `<details class="held-old"${fresh.length ? '' : ' open'}><summary>מיילים ישנים (${old.length}) – מלפני יותר מ-${HELD_FRESH_DAYS} יום, ייתכן שכבר אי אפשר לשחרר אותם</summary>
         <ul class="held-list">${old.map(heldRow).join('')}</ul></details>` : ''}
