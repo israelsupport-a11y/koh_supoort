@@ -83,7 +83,7 @@ const fileParts = p => (p.attachments || []).filter(a => !(a.related && a.conten
 // לכן מאמינים להן רק כשתווית בג'ימייל מוכיחה שההודעה נכתבה ע"י השרת (תוויות קובע רק מי שמחובר לתיבה):
 //   X-KOH-System / X-KOH-Note – רק עם התווית KOH-System (מצב, ארכיון, קבצים של הערות)
 //   X-KOH-Import             – רק עם התווית KOH/import (הודעות שהייבוא עצמו שמר)
-//   X-KOH-Author / Outbound  – רק בהודעה שנשלחה מהתיבה (\Sent)
+//   X-KOH-Author / Outbound / Forward – רק בהודעה שנשלחה מהתיבה (\Sent)
 // בלי זה, מייל מבחוץ עם X-KOH-System: state היה יכול להחליף את רשימת המשתמשים והסיסמאות.
 const SYSTEM_LABEL = 'KOH-System';
 const IMPORT_LABEL = 'KOH/import';
@@ -95,6 +95,7 @@ function trustedHeaders(h, labels) {
     imported: labels.has(IMPORT_LABEL) && !!h('x-koh-import'),
     author: sent ? h('x-koh-author') : null,
     outbound: sent ? h('x-koh-outbound') : null,
+    forward: sent ? h('x-koh-forward') : null,
   };
 }
 
@@ -131,6 +132,8 @@ async function parseRaw(raw, meta = {}) {
     imported: koh.imported,
     // מייל חדש שנשלח יזום מהדשבורד ('done' / 'track') + שם הנמען (לתצוגה כ"פונה")
     outbound: koh.outbound,
+    // הועבר במייל מתוך פניה (המזהה שלה) – לא תשובה ללקוח (ראו forward.js)
+    forward: koh.forward,
     toName: p.to && [].concat(p.to)[0] && [].concat(p.to)[0].value[0] ? [].concat(p.to)[0].value[0].name || '' : '',
     bounce: b,
     // הודעת חסימה של Mimecast – רשימת המיילים שנחסמו עם קישורי השחרור (ראו held.js)

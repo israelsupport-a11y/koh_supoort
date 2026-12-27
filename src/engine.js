@@ -1,5 +1,6 @@
 // לב המערכת: בונה "פניות" משרשורי המייל, מחשב סטטוס, ומבצע פעולות צוות.
 // מצב כל פניה נשמר כתוויות בג׳ימייל (KOH/...), ולכן שורד הפעלה מחדש של השרת.
+const crypto = require('crypto');
 const config = require('./config');
 const { categorize, isEnglish, isPartnership } = require('./categorize');
 const { extractForwardedSender, attachmentList } = require('./mail/parse');
@@ -9,6 +10,7 @@ const signature = require('./mail/signature');
 const bounceInfo = require('./mail/bounce');
 const autoforward = require('./autoforward');
 const heldRelease = require('./held-release');
+const forward = require('./forward');
 
 const L = {
   done: 'KOH/done', esc: 'KOH/escalated', ignore: 'KOH/ignore', keep: 'KOH/keep', reopen: 'KOH/reopened', followup: 'KOH/followup', track: 'KOH/track', notEnglish: 'KOH/not-english',
@@ -124,7 +126,9 @@ class Engine {
     // מיילים חוזרים (אי-מסירה) לא משתתפים באיחוד השרשורים – הם משויכים למייל המקורי שחזר.
     // (בעבר כולם התאחדו לשרשור אחד ארוך לפי "אותו שולח + אותו נושא", או נכנסו לפניה כאילו הלקוח ענה.)
     const msgs = all.filter(m => !m.bounce);
-    const groups = this.mergeGroups(msgs);
+    // מיילים שהועברו החוצה מתוך פניה, והתשובות עליהם – בנפרד מהשיחה עם הלקוח
+    const { side, rest } = this.forwardGroups(msgs);
+    const groups = [...this.mergeGroups(rest), ...side];
     // פניה שההודעה הראשונה שלה נמחקה – שומרת על המזהה הישן
     if (this.keepIds.size) {
       const byUid = new Map();
@@ -142,6 +146,8 @@ class Engine {
     const out = [];
     this.alias = new Map();
     for (const g of groups) {
+      // העברה שעוד לא נענתה (ולא חזרה) – לא מוצגת כפניה; היא רשומה ביומן של הפניה המקורית
+      if (g.forward && !g.msgs.some(m => !this.isOut(m)) && !(g.bounces || []).length) continue;
       const t = this.buildThread(g.id, g.msgs, g.ids, g.bounces || []);
       if (!t) continue;
       out.push(t);
@@ -240,9 +246,9 @@ class Engine {
     const i = parts.findIndex(p => p.address && !this.isTeam(p.address) && p.body);
     if (i < 0) return (m._fw = { customer: null, parts: [] });
     const addr = parts[i].address;
-    const run = [];
+    const run = [], hasTeam = parts.some(p => p.address && this.isTeam(p.address));
     for (let k = i; k < parts.length && parts[k].address === addr; k++) if (parts[k].body) run.push(parts[k]);
-    return (m._fw = { customer: { name: parts[i].name || addr, address: addr }, parts: run });
+    return (m._fw = { customer: { name: parts[i].name || addr, address: addr }, parts: run, hasTeam });
   }
 
   // מה יצוטט בתשובה ללקוח. בפניה שהועברה מהצוות – רק ההודעות של הלקוח (בלי ההתכתבות הפנימית)
@@ -369,6 +375,23 @@ class Engine {
     });
   }
 
+  // "העברה במייל": כל מייל שהועבר החוצה + מה שעונה לו (In-Reply-To/References) = קבוצה נפרדת.
+  // כך תשובה של הנמען לא נראית כאילו הלקוח כתב, ותשובה אליו לא יוצאת ללקוח. בעל/ת הפניה = מי שהעביר/ה.
+  forwardGroups(msgs) {
+    if (!msgs.some(m => m.forward)) return { side: [], rest: msgs };
+    const byMid = new Map(), side = [], rest = [];
+    for (const m of [...msgs].sort((a, b) => a.date.localeCompare(b.date) || a.uid - b.uid)) {
+      let g = null;
+      if (m.forward) { g = { id: `f${m.uid}`, ids: [`f${m.uid}`], msgs: [], forward: m.forward }; side.push(g); }
+      else for (const ref of [m.inReplyTo, ...(m.references || [])]) if (ref && (g = byMid.get(ref))) break;
+      if (!g) { rest.push(m); continue; }
+      g.msgs.push(m);
+      if (m.messageId) byMid.set(m.messageId, g);
+      m._fw = null;   // תשובה של נמען מהארגון היא תשובה שלו – לא "פניה שהועברה מהצוות"
+    }
+    return { side, rest };
+  }
+
   // יוצאת = נשלחה מהדשבורד, או (בהודעות שיובאו מאאוטלוק) תשובה ישנה של הצוות מ-help@
   isOut(m) {
     return m.from.address === this.me || m.labels.has('\\Sent')
@@ -379,7 +402,8 @@ class Engine {
     msgs.sort((a, b) => a.date.localeCompare(b.date) || a.uid - b.uid);
     const incoming = msgs.filter(m => !this.isOut(m));
     // מייל חדש שנשלח יזום מהדשבורד – פניה גם לפני שהתורם השיב
-    const started = msgs.find(m => m.outbound && this.isOut(m));
+    const fwdMsg = msgs.find(m => m.forward && this.isOut(m));
+    const started = msgs.find(m => m.outbound && this.isOut(m)) || fwdMsg;
     if (!incoming.length && !started) return null;
     // רק מיילים שהגיעו דרך help@ (לפי הנמען המקורי או נתיב ההעברה) – כדי שמיילים פרטיים לא ייכנסו
     const viaHelp = m => m.imported || m.to.some(a => config.ACCEPT_TO.includes(a)) || config.FORWARDERS.includes(m.from.address)
@@ -390,7 +414,7 @@ class Engine {
     const senderOf = m => {
       const fw = this.forwardOf(m);
       if (fw && fw.customer) return fw.customer;
-      if (config.FORWARDERS.includes(m.from.address) && m.fullText) {
+      if (!fwdMsg && config.FORWARDERS.includes(m.from.address) && m.fullText) {
         const orig = extractForwardedSender(m.fullText);
         if (orig && orig.address !== m.from.address && !this.isTeam(orig.address)) return orig;
       }
@@ -489,6 +513,7 @@ class Engine {
       name: this.isOut(m) ? config.FROM_NAME : teamFwd(m) ? (m.from.name || m.from.address) : senderOf(m).name || senderOf(m).address,
       email: this.isOut(m) ? null : teamFwd(m) ? m.from.address : senderOf(m).address,
       forwarded: teamFwd(m) || undefined,
+      internal: (teamFwd(m) && (!!m.quoted || !this.forwardOf(m).customer || this.forwardOf(m).hasTeam)) || undefined,
       author: this.isOut(m) ? (m.author ? this.userName(m.author) : null) : null,
       authorKey: this.isOut(m) ? m.author || null : null,
       to: this.isOut(m) ? ((m.to || []).filter(a => a !== this.me).join(', ') || null) : null,
@@ -504,7 +529,7 @@ class Engine {
 
     // ההתכתבות המלאה: הודעות שלא נמצאות בתיבה (לא יובאו) משוחזרות מתוך הציטוט של ההודעות שכן קיימות
     const shown = msgs.map(view);
-    const history = this.reconstruct(msgs, shown, customer);
+    const history = fwdMsg ? [] : this.reconstruct(msgs, shown, customer);
     const messages = [...shown, ...history].sort((a, b) => a.date.localeCompare(b.date));
 
     return {
@@ -514,7 +539,8 @@ class Engine {
       fromName: customer.name || customer.address,
       fromEmail: customer.address,
       replyTarget,
-      outbound: !!started, outboundUid: started ? started.uid : null, outboundAuthor: started ? started.author : null, outboundTrack: started ? started.outbound === 'track' : false,
+      ...(o => ({ outbound: !!o, outboundUid: o ? o.uid : null, outboundAuthor: o ? o.author : null, outboundTrack: o ? o.outbound === 'track' : false }))(started && !fwdMsg ? started : null),
+      forwardOf: fwdMsg ? fwdMsg.forward : null, forwardTo: fwdMsg ? fwdMsg.to.join(', ') : null,
       status, mgr, assignee, returned, waiting, assigned, tracking, fromTracking, trackDefault, categories,
       bounced: bounced ? { to: bounced.to, reason: bounced.reason, at: bounced.at, seen: last.labels.has(L.bounceSeen) } : null,
       bounceOrphan: !!(first.bounce && !incoming.some(m => !m.bounce)),
@@ -559,6 +585,8 @@ class Engine {
         const email = dir === 'out' ? null : (p.address || customer.address);
         out.push({
           id: `h${m.uid}-${i}`, direction: dir, reconstructed: true, dateUnknown: !t,
+          // חלק מהתכתבות פנימית: הודעת צוות מתוך שרשור שהצוות העביר לדשבורד
+          internal: (dir === 'out' && !!byUid.get(m.uid)?.forwarded) || undefined,
           name: dir === 'out' ? config.FROM_NAME : (p.name || (email === customer.address ? customer.name : '') || email),
           email, author: null, authorKey: null,
           date: new Date(t || base - (i + 1) * 1000).toISOString(),
@@ -622,6 +650,7 @@ class Engine {
         mode, forwarded, label, preview: blocks.map(b => b.head + '\n' + b.text).join('\n\n').slice(0, 4000),
       }))(this.quoteOf(t)),
       trackDefault: t.trackDefault,
+      ...this.forwardLinks(t, user),
       readOnly: !this.canEdit(t, user),
       events: [...this.oldLog, ...this.log].filter(e => t.ids.includes(e.t)).map(e => ({ at: e.at, user: e.user ? this.userName(e.user) : null, userKey: e.user, action: e.action, text: e.text, ref: e.ref || undefined, auto: e.auto || undefined, result: e.result || undefined })),
       notes: this.notesFor(t, user),
@@ -1122,6 +1151,70 @@ class Engine {
     return { sent: true, ...this.refresh(t.id, user) };
   }
 
+  // קישורים בין פניה לבין מיילים שהועברו ממנה: בפניה המקורית – תשובות שהתקבלו / מיילים שחזרו; בתשובה – הפניה המקורית
+  forwardLinks(t, user) {
+    const all = this.threads();
+    const o = t.forwardOf ? all.get(t.forwardOf) || all.get(this.alias.get(t.forwardOf)) : null;
+    return {
+      fwdSubject: 'Fwd: ' + (baseSubject(t.subject) || t.subject),
+      forwardedFrom: t.forwardOf ? { id: o && this.canSee(o, user) ? o.id : null, name: o ? o.fromName : null } : null,
+      forwardReplies: [...all.values()].filter(x => x.forwardOf && t.ids.includes(x.forwardOf) && this.canSee(x, user))
+        .map(x => ({ id: x.id, to: x.forwardTo, at: x.lastIncoming, bounced: !!x.bounced })),
+    };
+  }
+
+  // העברה במייל לכתובת מחוץ לדשבורד, עם השרשור. לא משנה סטטוס או בעלות, ולא נחשבת תשובה ללקוח.
+  // include – מזהי ההודעות שנבחרו במסך (בדיוק מה שהמשתמש/ת ראה/תה), withFiles – לצרף את הקבצים שלהן
+  forwardMail(id, user, { to, note, include = [], withFiles = true }) {
+    return this.locked(id, async () => {
+      const t = this.getEdit(id, user);
+      const seen = new Set();
+      const list = String(to || '').split(/[,;\s]+/).map(s => s.trim().toLowerCase()).filter(a => a && !seen.has(a) && seen.add(a));
+      if (!list.length) throw new AppError(400, 'צריך להזין כתובת מייל של הנמען');
+      const bad = list.find(a => !EMAIL_RE.test(a));
+      if (bad) throw new AppError(400, `כתובת המייל לא תקינה: ${bad}`);
+      if (list.length > 10) throw new AppError(400, 'אפשר להעביר לעד 10 נמענים במייל אחד');
+      const own = list.find(a => a === this.me || config.ACCEPT_TO.includes(a));
+      if (own) throw new AppError(400, `המיילים של ${own} נכנסים לדשבורד עצמו, ולכן אי אפשר להעביר אליה`);
+      note = String(note || '').trim();
+      if (note.length > 5000) throw new AppError(400, 'ההערה ארוכה מדי (עד 5,000 תווים)');
+      const want = new Set((Array.isArray(include) ? include : []).map(String));
+      if (!want.size) throw new AppError(400, 'צריך לבחור לפחות הודעה אחת להעברה');
+      const msgs = t.messages.filter(m => want.has(String(m.id)));
+      if (msgs.length !== want.size) throw new AppError(409, 'השיחה התעדכנה בינתיים. סגרו את החלון ופתחו אותו שוב.');
+
+      const files = [], hashes = new Set();
+      if (withFiles) {
+        const atts = msgs.flatMap(m => m.attachments);
+        if (atts.some(a => !a.id)) throw new AppError(409, 'התשובה האחרונה עדיין נשמרת בתיבה. נסו שוב בעוד רגע.');
+        const tooBig = () => { throw new AppError(413, 'הקבצים בשרשור גדולים מדי למייל אחד (מעל 18MB). אפשר להעביר בלי הקבצים, או לבחור פחות הודעות.'); };
+        if (atts.reduce((s, a) => s + (a.size || 0), 0) > 3 * forward.MAX_FILES_TOTAL) tooBig();
+        let total = 0;
+        for (const a of atts) {
+          const f = await this.attachment(a.id, user);
+          const hash = crypto.createHash('sha256').update(f.content).digest('hex');
+          if (hashes.has(hash)) continue;   // אותו קובץ בכמה הודעות – מצורף פעם אחת
+          hashes.add(hash);
+          if ((total += f.content.length) > forward.MAX_FILES_TOTAL) tooBig();
+          files.push({ filename: f.name, content: f.content, contentType: f.type });
+        }
+      }
+      const subject = baseSubject(t.subject) || t.subject;
+      const firstQuoted = (t.messages.find(m => m.quoted) || {}).id;
+      const { text, html } = forward.buildContent({ note, subject, msgs, firstQuoted, signatureHtml: signature.html() });
+      // בלי In-Reply-To/References – שרשור חדש אצל הנמען, ולא חלק מההתכתבות עם הלקוח
+      await this.p.send({
+        to: list.map(address => ({ name: '', address })), subject: 'Fwd: ' + subject, text, html,
+        headers: { 'X-KOH-Author': user.key, 'X-KOH-Forward': t.id },
+        attachments: [...files, ...signature.attachment()],
+      });
+      const total = t.messages.length;
+      this.addLog(id, user, 'forward', `העביר/ה במייל אל ${list.join(', ')} · ` + (msgs.length === total ? 'כל השרשור' : `חלק מהשרשור: ${msgs.length} מתוך ${total} הודעות`)
+        + (files.length ? ` · ${files.length === 1 ? 'קובץ אחד' : `קבצים: ${files.length}`}` : ''));
+      return this.refresh(id, user);
+    });
+  }
+
   // העברה למנהל: רק תיוג. הפניה עוברת לתיקיית "הועבר למנהל" (רק המנהל רואה אותה). ההערה נשמרת כהערה פנימית.
   // files – מסמכים למנהל: נשמרים בתיבה (KOH-System) ומוצגים בהערה של ההעברה
   escalate(id, user, note, files = []) {
@@ -1332,7 +1425,7 @@ class Engine {
       m.get(day).add(tid);
     };
     for (const t of this.threads().values()) {
-      const msgs = [...t.raw.map(m => ({ out: this.isOut(m), author: this.isOut(m) ? m.author : null, date: m.date })),
+      const msgs = [...t.raw.filter(m => !m.forward).map(m => ({ out: this.isOut(m), author: this.isOut(m) ? m.author : null, date: m.date })),
         ...(this.pending.get(t.id) || []).map(p => ({ out: true, author: p.authorKey, date: p.date }))]
         .sort((a, b) => a.date.localeCompare(b.date));
       let waitFrom = null;

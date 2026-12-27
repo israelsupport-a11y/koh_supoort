@@ -223,6 +223,12 @@ app.post('/api/inquiries/:id/reply', uploadFiles, h(req => {
   return engine.reply(req.params.id, req.user, body, files, req.body.to, req.body.track === '1', req.body.quote === '1' ? true : req.body.quote === '0' ? false : null);
 }));
 
+// העברה במייל לכתובת מחוץ לדשבורד, עם השרשור
+app.post('/api/inquiries/:id/forward', h(req => {
+  const b = req.body || {};
+  return engine.forwardMail(req.params.id, req.user, { to: b.to, note: b.note, include: b.include, withFiles: b.files !== false });
+}));
+
 // מייל חדש לתורם (יזום מהדשבורד)
 app.post('/api/compose', uploadFiles, h(req => engine.compose(req.user, {
   to: req.body.to, name: req.body.name, subject: req.body.subject, body: req.body.body, track: req.body.track === '1',

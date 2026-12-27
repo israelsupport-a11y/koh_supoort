@@ -1573,3 +1573,33 @@ body { background:
   .hi-acts { max-width: none; justify-content: flex-start; }
   .hi-acts .btn { flex: 1; justify-content: center; padding: 9px 10px; }
 }
+
+/* ---------- העברה במייל ---------- */
+.fw-dlg form { max-height: min(88vh, 860px); }
+.fw-dlg [hidden] { display: none; }
+.fw-scroll { overflow-y: auto; min-height: 0; padding-bottom: 6px; }
+.fw-dlg .cm-box textarea { min-height: 84px; }
+.fw-subj bdi { padding: 11px 0; font-size: 15px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.fw-list-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 24px 8px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); min-height: 32px; }
+.fw-list { margin: 0 24px; border: 1px solid var(--line); border-radius: 12px; }
+.fw-msg { padding: 10px 12px; opacity: .55; }
+.fw-msg.on { opacity: 1; }
+.fw-msg + .fw-msg { border-top: 1px solid var(--line); }
+.fw-m-h { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; flex-wrap: wrap; }
+.fw-m-h input, .fw-files input { width: 17px; height: 17px; flex: none; accent-color: var(--gold); }
+.fw-time { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
+.fw-att { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+.fw-att .i { width: 13px; height: 13px; }
+.fw-int { font-size: 11.5px; font-weight: 600; color: var(--amber); border: 1px solid currentColor; border-radius: 6px; padding: 1px 6px; }
+.fw-msg details { margin: 4px 25px 0 0; font-size: 13px; color: var(--ink-2); }
+.fw-msg summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0 2px; line-height: 1.55; color: var(--ink); }
+.fw-files { display: flex; align-items: center; gap: 8px; margin: 12px 24px 4px; font-size: 13.5px; cursor: pointer; }
+.fw-warn { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin: 14px 24px 0; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; line-height: 1.5; color: var(--ink); background: color-mix(in srgb, var(--amber) 13%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); }
+.fw-warn .btn { flex: none; color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 55%, transparent); }
+.fw-dlg.busy .fw-scroll { opacity: .6; pointer-events: none; }
+.fw-bar { display: flex; align-items: center; gap: 10px; margin: 12px 20px 0; padding: 8px 12px; border-radius: 10px; font-size: 13.5px; color: var(--ink-2); background: var(--soft); }
+.fw-bar > .i { width: 17px; height: 17px; flex: none; color: var(--gold); }
+.fw-bar > span { flex: 1; min-width: 0; }
+.fw-bar.bad > .i { color: var(--red); }
+@media (max-width: 600px) { .fw-list-h, .fw-list, .fw-files, .fw-warn { margin-inline: 16px; } .fw-warn { flex-wrap: wrap; } }

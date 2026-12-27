@@ -131,6 +131,36 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-forward" class="dlg compose-dlg fw-dlg" aria-labelledby="fw-title">
+    <form id="forward-form" novalidate>
+      <div class="cm-head">
+        <span class="cm-badge" id="fw-badge"></span>
+        <div>
+          <h3 id="fw-title">העברה במייל</h3>
+          <p class="cm-sub">השרשור יישלח לכתובת שתבחרו. הפונה לא מקבל/ת כלום, והפניה נשארת במקומה.</p>
+        </div>
+        <button type="button" class="cm-x" id="fw-close" title="סגירה" aria-label="סגירה">✕</button>
+      </div>
+      <div class="fw-scroll">
+        <div class="cm-grid">
+          <label class="cm-row"><span>אל</span><input id="fw-to" type="text" inputmode="email" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></label>
+          <div class="cm-row fw-subj"><span>נושא</span><bdi id="fw-subject"></bdi></div>
+        </div>
+        <div class="c-box cm-box"><textarea id="fw-note" maxlength="5000" placeholder="הערה שתופיע בראש המייל (לא חובה)"></textarea></div>
+        <div class="fw-warn" id="fw-warn" role="note" hidden></div>
+        <div class="fw-list-h"><span id="fw-count" aria-live="polite"></span><button type="button" class="btn ghost sm" id="fw-all"></button></div>
+        <div class="fw-list" id="fw-list"></div>
+        <label class="fw-files" id="fw-files-row"><input type="checkbox" id="fw-files" checked> <span id="fw-files-lbl"></span></label>
+      </div>
+      <div class="cm-err" id="fw-err" role="alert"></div>
+      <div class="cm-actions">
+        <button type="button" class="btn ghost" id="fw-cancel">ביטול</button>
+        <span class="cm-spacer"></span>
+        <button type="submit" class="btn primary" id="fw-send">העברה</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-assign" class="dlg">
     <form method="dialog">
       <h3>העברה לחבר צוות</h3>

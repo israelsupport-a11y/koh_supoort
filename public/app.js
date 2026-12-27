@@ -36,6 +36,7 @@ const ICONS = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  fwd: '<path d="m14 6 6 5-6 5"/><path d="M20 11H10a6 6 0 0 0-6 6v2"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
   trash: '<path d="M4.5 7h15"/><path d="M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2"/><path d="M6.5 7l.8 11.6A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-1.9L17.5 7"/><path d="M10.2 10.5v6M13.8 10.5v6"/>',
@@ -968,7 +969,9 @@ function renderDetail() {
   const esc_ = d.status === 'escalated';
   const mine = (d.status === 'in_progress' || esc_) && d.assignee === me;
   const other = (d.status === 'in_progress' || esc_) && !!d.assignee && d.assignee !== me;
-  const actions = detailActions(d);
+  // "העבר במייל" – בכל סטטוס, למי שמותר לה לפעול בפניה
+  const fwdBtn = d.readOnly ? '' : `<button class="btn ghost" data-act="forward" title="שליחת השרשור לכתובת מייל מחוץ לדשבורד">${ic('fwd')} העבר במייל</button>`;
+  const actions = detailActions(d) + fwdBtn;
 
   let owner = '';
   if (d.assignee) owner = `<span class="owner">${avatar(d.assigneeName, teamColor(d.assignee), 'sm team')} ${
@@ -997,7 +1000,7 @@ function renderDetail() {
         ${d.outbound ? `<span class="pill outbound" title="הפניה נפתחה במייל שנשלח יזום מהדשבורד">${ic('mail')}מייל יזום</span>` : ''}
         ${d.fromTracking ? '<span class="pill from-track">הלקוח חזר – הפניה הייתה במעקב</span>' : ''}
         ${d.assigned ? '<span class="pill assigned">הועבר אליך ע״י המנהל</span>' : ''}
-        ${d.returned ? '<span class="pill returned">הלקוח כתב שוב אחרי שענינו</span>' : ''}
+        ${d.returned ? `<span class="pill returned">${d.forwardedFrom ? 'תשובה למייל שהועבר' : 'הלקוח כתב שוב אחרי שענינו'}</span>` : ''}
         ${d.bounced ? `<span class="pill bounced${d.bounced.seen ? ' seen' : ''}">${ic('bounce')}לא הגיע ליעד</span>` : ''}
         ${d.overdue ? `<span class="pill overdue">${waitText(d.lastIncoming)}</span>` : ''}
         ${owner}
@@ -1014,6 +1017,7 @@ function renderDetail() {
     </div>
     ${pinnedPushes(d).map(n => pushNote(n, true)).join('')}
     ${bounceAlert(d)}
+    ${forwardBar(d)}
     ${heldPanel(d)}
     ${composer}
     <div class="convo" id="convo">${timeline(d)}</div>`;
@@ -1263,6 +1267,7 @@ async function act(action) {
   if (action === 'back') { $('#layout').classList.remove('show-detail'); return; }
   if (action === 'escalate') { $('#esc-note').value = ''; S.escFiles = []; renderEscFiles(); $('#dlg-escalate').returnValue = ''; $('#dlg-escalate').showModal(); return; }
   if (action === 'assign') return openAssign();
+  if (action === 'forward') return openForward();
   const msgs = { take: 'הפניה אצלך – אפשר לענות', release: 'הפניה שוחררה', handled: 'סומן: טופל – הושלם', 'handled-track': 'סומן: טופל – במעקב',
     'track-on': 'הפניה עברה למעקב', 'bounce-seen': 'סומן – ההודעה הוסרה מראש המסך', 'track-off': 'סומן: טופל – הושלם', reopen: 'הפניה חזרה לפניות הכלליות', ignore: 'הוסתר – לא פניה' };
   if (action === 'release' && ($('#reply-body')?.value.trim() || filesOf(d.id).length) && !confirm('יש טיוטה שלא נשלחה. לשחרר את הפניה בכל זאת? (הטיוטה תישמר)')) return;
@@ -1425,6 +1430,94 @@ function bindCompose() {
   $('#cm-body').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addComposeFiles(fs); } });
 }
 
+// ---------- העברה במייל (לכתובת מחוץ לדשבורד) ----------
+const FW_MAX = 18 * 1024 * 1024;   // כמו בשרת (forward.js)
+// פס בראש הפניה: תשובות שהתקבלו למייל שהועבר ממנה, או (בתשובה עצמה) קישור לפניה המקורית
+function forwardBar(d) {
+  const link = (id, txt) => id ? `<button type="button" class="btn ghost sm" data-goto="${esc(id)}">${txt}</button>` : '';
+  const f = d.forwardedFrom;
+  return (f ? `<div class="fw-bar">${ic('fwd')}<span>השיחה הזו היא על מייל שהועבר מהדשבורד${f.name ? `, מתוך הפניה של <b><bdi>${esc(f.name)}</bdi></b>` : ''}. תשובה מכאן תישלח לנמען, לא לפונה.</span>${link(f.id, 'לפניה המקורית')}</div>` : '')
+    + (d.forwardReplies || []).map(r => `<div class="fw-bar ${r.bounced ? 'bad' : ''}">${ic(r.bounced ? 'bounce' : 'fwd')}<span>${r.bounced ? 'המייל שהועבר לא הגיע ליעד' : 'התקבלה תשובה למייל שהועבר'} (<bdi dir="ltr">${esc(r.to)}</bdi>)</span>${link(r.id, 'לצפייה')}</div>`).join('');
+}
+function openForward() {
+  const d = S.detail; if (!d) return;
+  const keep = S.fw && S.fw.id === d.id;   // אותה פניה – הנמען וההערה נשמרים אם החלון נסגר
+  // עותק של מה שמוצג עכשיו: נשלח בדיוק מה שרואים בחלון, מהישנה לחדשה
+  S.fw = { id: d.id, msgs: d.messages, firstQ: (d.messages.find(m => m.quoted) || {}).id, on: new Set(d.messages.map(m => String(m.id))), sending: false };
+  if (!keep) { $('#fw-to').value = ''; $('#fw-note').value = ''; }
+  $('#fw-badge').innerHTML = ic('fwd'); $('#fw-subject').textContent = d.fwdSubject;
+  $('#fw-err').textContent = ''; $('#fw-files').checked = true;
+  $('#dlg-forward .cm-row').classList.remove('bad');
+  $('#fw-list').innerHTML = S.fw.msgs.map(m => {
+    const out = m.direction === 'out', body = bodyText(m) || '(הודעה ללא טקסט)', q = m.id === S.fw.firstQ ? m.quoted : '';
+    const files = m.attachments.length;
+    return `<div class="fw-msg on" data-fw="${esc(String(m.id))}">
+      <label class="fw-m-h"><input type="checkbox" checked><b><bdi>${esc(out ? 'צוות KOH' : m.name || m.email || 'הפונה')}</bdi></b>
+        ${m.internal ? '<span class="fw-int">התכתבות פנימית</span>' : ''}${files ? `<span class="fw-att">${ic('clip')} ${files}</span>` : ''}
+        <span class="fw-time">${m.dateUnknown ? '' : `${dayLabel(m.date)} · ${hm(m.date)}`}</span></label>
+      <details><summary><bdi>${esc(body.replace(/\s+/g, ' ').slice(0, 110))}</bdi></summary><div class="fw-body" dir="auto">${esc(body)}${q ? `\n\nהיסטוריה קודמת:\n${esc(q)}` : ''}</div></details>
+    </div>`;
+  }).join('');
+  paintForward();
+  $('#dlg-forward').showModal();
+  $('#fw-to').focus();
+}
+// מעדכן רק את הסיכומים (הרשימה עצמה נשארת, כדי שלא ייסגר טקסט שנפתח לקריאה)
+function paintForward() {
+  const f = S.fw, all = f.msgs.length, sel = f.msgs.filter(m => f.on.has(String(m.id)));
+  document.querySelectorAll('#fw-list [data-fw]').forEach(el => {
+    const on = f.on.has(el.dataset.fw); el.classList.toggle('on', on); el.querySelector('input').checked = on;
+  });
+  $('#fw-count').textContent = sel.length === all ? (all === 1 ? 'תועבר הודעה אחת' : `כל השרשור יועבר – ${all} הודעות`) : `יועברו ${sel.length} מתוך ${all} הודעות`;
+  $('#fw-all').hidden = all < 2;
+  $('#fw-all').textContent = sel.length === all ? 'ניקוי הבחירה' : 'בחירת הכול';
+  const int = sel.filter(m => m.internal).length;
+  $('#fw-warn').hidden = !int;
+  $('#fw-warn').innerHTML = int ? `<span>${int === 1 ? 'הודעה אחת בשרשור היא' : `${int} הודעות בשרשור הן`} <b>התכתבות פנימית של הצוות</b>, והנמען יראה ${int === 1 ? 'אותה' : 'אותן'}.</span>${sel.length > int ? '<button type="button" class="btn ghost sm" id="fw-noint">להעביר בלעדיהן</button>' : ''}` : '';
+  const atts = sel.flatMap(m => m.attachments), size = atts.reduce((a, x) => a + (x.size || 0), 0);
+  $('#fw-files-row').hidden = !atts.length;
+  $('#fw-files-lbl').textContent = `צירוף ${atts.length === 1 ? 'הקובץ' : `${atts.length} הקבצים`} שבהודעות (${fmtSize(size)})` + (size > FW_MAX ? ' – ייתכן שגדול מדי למייל אחד' : '');
+  $('#fw-send').disabled = !sel.length || f.sending;
+}
+async function sendForward() {
+  const f = S.fw, err = $('#fw-err'), dlg = $('#dlg-forward'); if (!f || f.sending) return;
+  const list = $('#fw-to').value.split(/[,;\s]+/).filter(Boolean), badTo = list.find(a => !validEmail(a));
+  const bad = msg => { $('#fw-to').closest('.cm-row').classList.add('bad'); $('#fw-to').focus(); err.textContent = msg; };
+  err.textContent = '';
+  if (!list.length) return bad('הזינו את כתובת המייל של הנמען');
+  if (badTo) return bad(`כתובת המייל לא תקינה: ${badTo}`);
+  if (list.length > 10) return bad('אפשר להעביר לעד 10 נמענים במייל אחד');
+  f.sending = true; dlg.classList.add('busy'); paintForward();
+  const btns = ['#fw-close', '#fw-cancel'].map(x => $(x)); btns.forEach(b => (b.disabled = true));
+  $('#fw-send').innerHTML = '<span class="spin"></span> מעביר…';
+  try {
+    const r = await api(`/inquiries/${encodeURIComponent(f.id)}/forward`, { method: 'POST', json: {
+      to: list.join(','), note: $('#fw-note').value.trim(), include: [...f.on], files: $('#fw-files').checked } });
+    S.fw = null; dlg.close();
+    toast(`השרשור הועבר אל ${list.join(', ')}`, 'ok');
+    if (S.selId === f.id && !r.hidden) { S.detail = r; renderDetail(); }
+  } catch (e) { f.sending = false; err.textContent = 'המייל לא הועבר: ' + e.message; }
+  finally {
+    dlg.classList.remove('busy'); btns.forEach(b => (b.disabled = false)); $('#fw-send').textContent = 'העברה';
+    if (S.fw) paintForward();
+  }
+}
+function bindForward() {
+  const dlg = $('#dlg-forward'), busy = () => S.fw && S.fw.sending;
+  ['#fw-close', '#fw-cancel'].forEach(x => $(x).addEventListener('click', () => dlg.close()));
+  dlg.addEventListener('cancel', e => { if (busy()) e.preventDefault(); });
+  $('#forward-form').addEventListener('submit', e => { e.preventDefault(); sendForward(); });
+  // Enter בשדה הנמען לא שולח – רק עובר להערה
+  $('#fw-to').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#fw-note').focus(); } });
+  $('#fw-to').addEventListener('input', e => { e.target.closest('.cm-row').classList.remove('bad'); $('#fw-err').textContent = ''; });
+  $('#fw-list').addEventListener('change', e => {
+    const id = e.target.closest('[data-fw]').dataset.fw;
+    e.target.checked ? S.fw.on.add(id) : S.fw.on.delete(id); paintForward();
+  });
+  $('#fw-all').addEventListener('click', () => { S.fw.on = new Set(S.fw.on.size === S.fw.msgs.length ? [] : S.fw.msgs.map(m => String(m.id))); paintForward(); });
+  $('#fw-warn').addEventListener('click', e => { if (e.target.closest('#fw-noint')) { S.fw.msgs.filter(m => m.internal).forEach(m => S.fw.on.delete(String(m.id))); paintForward(); } });
+}
+
 async function addNote() {
   const d = S.detail, ta = $('#note-text'); if (!d || !ta) return;
   const text = ta.value.trim();
@@ -1497,6 +1590,7 @@ function bindApp() {
   det.addEventListener('auxclick', e => { const hb = e.button === 1 && e.target.closest('[data-held]'); if (hb) heldClicked(hb.dataset.held); });
   det.addEventListener('click', async e => {
     const hb = e.target.closest('[data-held]'); if (hb) return heldClicked(hb.dataset.held);   // הקישור עצמו נפתח כרגיל
+    const go = e.target.closest('[data-goto]'); if (go) return openInquiry(go.dataset.goto).catch(err => toast(err.message, 'err'));
     const a = e.target.closest('[data-act]'); if (a) return act(a.dataset.act);
     const rw = e.target.closest('[data-raw]');
     if (rw) { const box = $('#raw-' + rw.dataset.raw); box.hidden = !box.hidden; rw.textContent = box.hidden ? 'הצגת המייל המקורי' : 'הסתרת המייל המקורי'; return; }
@@ -1638,6 +1732,7 @@ function bindApp() {
   });
 
   bindCompose();
+  bindForward();
   $('#logout').addEventListener('click', async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); });
 }
 
@@ -1667,7 +1762,7 @@ async function startApp() {
   }, 20000);
 }
 
-window.addEventListener('beforeunload', e => { if (S.sending || S.cmSending) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (S.sending || S.cmSending || (S.fw && S.fw.sending)) { e.preventDefault(); e.returnValue = ''; } });
 
 (async function boot() {
   bindLogin();
